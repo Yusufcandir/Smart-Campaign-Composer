@@ -74,9 +74,13 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 
 - Mock provider anahtarları ve sayaçları bellekte tutar. Yeniden başlarsa önceki anahtarlar için çift mesaj koruması kaybolur.
 
-Aşağıdakiler onaylanan tasarımın sınırlarıdır. İlgili özellikler henüz yazılmadı.
+Aşağıdakiler onaylanan tasarımın sınırlarıdır. İlgili özellikler henüz uygulamaya bağlı değil.
 
 - **Desteklenmeyen koşulu model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez.
+- Kitle koşulları "ve" ile bağlanır; genel "veya" yoktur.
+- Bölgeler ("Ege bölgesi") desteklenmez, şehirler tek tek yazılır.
+- Süreli harcama ("son 90 günde 1000 TL") ve alışveriş sayısı ("en az 3 kez") desteklenmez.
+- Az harcayanlarla hiç alışveriş yapmayanlar tek kampanyada birlikte seçilemez.
 - **Mesajda yalnızca yüzde oranı kontrol edilir.** Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz.
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.

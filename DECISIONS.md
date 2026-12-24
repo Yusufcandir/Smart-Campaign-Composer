@@ -172,12 +172,38 @@ Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınır
 
 ## 11. Segment kuralı
 
-- Claude yalnızca izinli alanlardan JSON üretir: şehir listesi, son N günde sepet, son N günde alışveriş, toplam harcama. Koşullar "ve" ile bağlanır.
-- Backend alanları, işleçleri ve değerleri doğrular. SQL sabit parçalardan kurulur, değerler parametre olarak verilir. LLM çıktısı hiçbir zaman SQL metnine girmez.
-- Desteklenmeyen koşul sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye giderdi.
+- Claude yalnızca izinli alanlardan JSON üretir: şehir listesi (dahil veya hariç), son N günde ya da bugüne kadar sepete ekleme ve alışveriş, toplam harcama. Koşullar "ve" ile bağlanır.
+- Backend alanları, tipleri ve sınırları doğrular. Eksik alan da hatadır: model `days` alanını unutursa "son 30 gün" sessizce "hiç" anlamına gelmemelidir.
+- Desteklenmeyen koşul sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye giderdi. Yalnızca kitle koşulları buraya girer; indirim oranı, ton ve uzunluk girmez.
+- Hata varsa kural hiç dönmez. Boş bir kural "bütün kullanıcılar" demek olduğundan, hatayı kontrol etmeyi unutan kod mesajı herkese gönderebilirdi. Desteklenmeyen koşul ayrı bir hata tipidir. Sorgu da içi boş koşulu "koşul yok" saymak yerine reddeder.
 - "Son 30 günde sepete ekleyip alışveriş yapmayan" ifadesinde 30 gün iki koşulu da kapsar. Arayüz bu yorumu açıkça gösterir.
+- Okunur cümle LLM'e yazdırılmaz, doğrulanmış kuraldan üretilir. Böylece çalışan sorguyla aynı şeyi söyler.
 
 **Alternatif:** Genel "veya" ve iç içe koşullar. Doğrulaması ve pazarlamacıya anlatılması zor; pratik ihtiyacı şehir listesi karşılıyor.
+
+### Tek sabit sorgu
+
+SQL metni hiç değişmez. Değerler parametre olarak gider, kullanılmayan koşulun parametresi `NULL` olur. LLM çıktısı SQL metnine giremez.
+
+**Alternatif:** Sorguyu kullanılan koşullara göre sabit parçalardan kurmak. Her birleşim için daha iyi plan üretebilir, ama incelenecek tek bir sorgu yerine birçok birleşim olurdu.
+
+**Bedel:** Sorgu her koşul birleşimi için en hızlı plan olmayabilir. 3.000 kullanıcıda sorun değildir.
+
+### Şehirler
+
+Yazım farkları ve yaygın kısa adlar (Afyon, Antep, Maraş, Urfa) 81 illik listeyle düzeltilir (`istanbul` → `İstanbul`). Listede olmayan şehir desteklenmeyen koşul sayılır ve modele yeniden sorulmaz. Sorulsaydı model `Kadıköy`'ü `İstanbul` yapıp kitleyi sessizce büyütebilirdi.
+
+"İstanbul hariç" için model yalnızca hariç tutulan şehri verir, gerisini kod yapar. Model 80 ili tek tek yazsaydı birini unutabilirdi.
+
+"Ege bölgesi" gibi bölgeler desteklenmez. Bölgeyi illere model çevirseydi eksik veya fazla bir il fark edilmeyebilirdi. Mesaj, şehirlerin tek tek yazılabileceğini söyler.
+
+### Toplam harcama en az bir alışveriş ister
+
+Seed'de "en fazla 500 TL", en az bir alışverişi olan 124 kişiyi seçiyor. Hiç alışveriş yapmayan 1.372 kişi de girseydi kitle 1.496 olurdu.
+
+**Neden:** Yanlış kişiye giden mesaj geri alınamaz. Cümle "en az bir alışverişi olup" diye açıkça yazar.
+
+**Bedel:** Az harcayanlarla hiç alışveriş yapmayanlar tek kampanyada birlikte seçilemez.
 
 ## 12. İçerik ve SMS sınırı
 
