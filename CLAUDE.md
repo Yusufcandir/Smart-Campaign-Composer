@@ -1,0 +1,29 @@
+# Smart Campaign Composer
+
+Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECISIONS.md`.
+
+## Komutlar
+
+- `docker compose up --build`: uygulamayı başlatır, API `http://localhost:8080`
+- `make test`: `go vet` ve bütün testleri race detector ile Docker içinde çalıştırır
+- `docker compose down -v`: uygulamayı durdurur ve veritabanını siler
+
+`make` yoksa `Makefile` içindeki dört `docker compose` komutu sırayla çalıştırılır.
+
+## Yapı
+
+- `cmd/api`, `cmd/worker`, `cmd/provider`: her servisin giriş noktası
+- `internal/service`: ortak health check, HTTP sunucusu ve kapanma
+- `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler
+
+## Kurallar
+
+- Davranış değişirse ilgili doküman aynı commit'te güncellenir. Dokümanlar yalnızca çalışanı anlatır; planlanan şey varmış gibi yazılmaz.
+- Tasarım kararını değiştirmeden önce `DECISIONS.md` okunur ve geliştiriciye sorulur.
+- `git commit` ve `git push` yalnızca geliştirici tarafından yapılır. Geçmiş yeniden yazılmaz.
+- `.env` okunmaz, içeriği yazdırılmaz. Uygulama `.env` olmadan da çalışmalıdır.
+- `ai-sessions/raw/` commit edilmez, maskelenmemiş kayıtlar oradadır.
+- İmaj sürümleri tam yazılır, `latest` kullanılmaz.
+- İmaja yeni bir kaynak klasörü girecekse `.dockerignore` izin listesine eklenir.
+- Testler Docker dışında araç ve API key istemez.
+- Kod İngilizce, yorumlar ve dokümanlar Türkçe yazılır.
