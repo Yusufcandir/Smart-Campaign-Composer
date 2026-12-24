@@ -13,6 +13,10 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 ## Yapı
 
 - `cmd/api`, `cmd/worker`, `cmd/provider`: her servisin giriş noktası
+- `cmd/setup`: şemayı ve seed'i kurup çıkar
+- `internal/db`: migration'lar ve onları uygulayan kod
+- `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
+- `internal/dbtest`: her teste ayrı veritabanı verir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler
 
@@ -23,6 +27,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `git commit` ve `git push` yalnızca geliştirici tarafından yapılır. Geçmiş yeniden yazılmaz.
 - `.env` okunmaz, içeriği yazdırılmaz. Uygulama `.env` olmadan da çalışmalıdır.
 - `ai-sessions/raw/` commit edilmez, maskelenmemiş kayıtlar oradadır.
+- Şema değişikliği `internal/db/migrations` altında yeni numaralı dosyadır; commit edilmiş migration değiştirilmez.
 - İmaj sürümleri tam yazılır, `latest` kullanılmaz.
 - İmaja yeni bir kaynak klasörü girecekse `.dockerignore` izin listesine eklenir.
 - Testler Docker dışında araç ve API key istemez.

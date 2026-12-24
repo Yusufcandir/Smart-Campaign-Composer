@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Yalnızca servis iskeleti çalışıyor. Kampanya akışı ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması ve sahte kullanıcı verisi hazır. Kampanya akışı ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -22,6 +22,17 @@ Beklenen yanıt `{"status":"ok"}`. 8080 portu doluysa servis başlamaz.
 
 Durdurmak için `docker compose down`, veritabanını da silmek için `docker compose down -v`.
 
+### Seed verisi
+
+İlk açılışta 3.000 sahte kullanıcı ve alışveriş geçmişleri yüklenir. Emailler `@example.com`, telefonlar geçersiz `+90 000` alan kodunu kullanır. Tekrar açmak veriyi çoğaltmaz.
+
+**30 gün sınırı:** Tarihler ilk kurulum anına göre hesaplanır. "Son 30 gün" kullanan kitleler günler geçtikçe küçülür ve kurulumdan 30 gün sonra boşalır. Veriyi yenilemek için veritabanını silip yeniden başlat:
+
+```sh
+docker compose down -v
+docker compose up --build
+```
+
 ## Test
 
 ```sh
@@ -37,9 +48,10 @@ Docker ve `make` dışında bir şey gerekmez. Testler container içinde, uygula
 | `api` | `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Health check, yalnızca Docker ağı içinde |
+| `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
 
-Üç Go servisi tek imajı paylaşır.
+Go servisleri tek imajı paylaşır.
 
 ## Bilinen sınırlamalar
 

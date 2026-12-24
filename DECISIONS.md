@@ -51,6 +51,18 @@ Zaman aşımı, kopan bağlantı, 5xx ve worker çökmesi `maybe_accepted` işar
 
 `UNIQUE (campaign_id, user_id, channel)`. Versiyon kısıta dahil değildir, yoksa iki versiyon aynı kişiye iki mesaj üretebilirdi. `users.phone` ve `users.email` de `UNIQUE`'tir.
 
+### Veritabanının koruduğu kurallar
+
+Kodda bir hata olsa bile veritabanı şunları reddeder:
+
+- `maybe_accepted` işaretli `failed` veya `skipped`, işaretsiz `uncertain`
+- `lease_until` olmadan `sending`; boş `next_attempt_at` veya `deadline_at`. Böyle bir mesaj sonsuza kadar takılırdı
+- Başka kampanyanın versiyonunu taşıyan mesaj veya onay
+
+Mesaj kimliği UUID'dir. Sıralı sayı olsaydı, veritabanı sıfırlanınca eski bir `Idempotency-Key` yeniden üretilir ve provider yeni mesajı gönderilmiş sanabilirdi.
+
+`created_at` mesajın kuyruğa girdiği, `finished_at` son durumuna ulaştığı andır. Ayrı bir `sent_at` yoktur; `sent` satırda `finished_at` gönderim anıdır.
+
 ## 5. Belirsiz gönderim: `Idempotency-Key`
 
 Bağlantı koptuğunda mesajın gidip gitmediği bilinemez. Mesajın kimliği anahtar olarak gönderilir ve worker çökmesi dahil hiçbir denemede değişmez. Metin onayda satıra yazılır, denemeler arasında yeniden üretilmez.
@@ -258,3 +270,15 @@ Güncel Claude dokümanına bakılmadan kesinleştirilmeyenler:
 - Şemanın neleri API tarafında zorlayabildiği, neyin yalnızca backend'de kontrol edileceği
 - Token sınırına takılma ve modelin reddetmesi durumlarının yanıtta nasıl göründüğü
 - Zaman aşımı değerleri ve SDK'nın kendi retry davranışının kapatılması
+
+## 15. Seed verisi ve tarihler
+
+Kişiler, tutarlar ve olayların "kaç gün önce" olduğu her kurulumda aynıdır. Tarihler ilk kurulum anına göre hesaplanır. Testler sabit bir başlangıç anı verir ve birebir aynı veriyi alır.
+
+**Neden:** "Son 30 gün" kullanan brief'ler, uygulama ne zaman kurulursa kurulsun anlamlı bir kitle bulsun.
+
+**Alternatif:** Bütün tarihleri sabitlemek. Veri birebir aynı olurdu, ama 30 gün sonra yapılan yeni bir kurulumda da kitle boş çıkardı.
+
+**Bedel:** Kitle kurulumdan sonra zamanla küçülür, 30 gün sonra boşalır. Veri `docker compose down -v` ile yenilenir.
+
+Var olan kayda dokunulmaz. Seed tekrar çalışınca satır çoğalmaz ve geri çekilmiş bir izin geri gelmez.

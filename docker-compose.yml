@@ -26,6 +26,17 @@ services:
       timeout: 3s
       retries: 30
 
+  # Şemayı ve sahte kullanıcıları kurup çıkar
+  setup:
+    <<: *app
+    command: setup
+    environment: *db-env
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     <<: *app
     command: api
@@ -34,16 +45,16 @@ services:
       # Giriş ekranı yok, yalnızca bu bilgisayardan erişilsin
       - "127.0.0.1:8080:8080"
     depends_on:
-      postgres:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
 
   worker:
     <<: *app
     command: worker
     environment: *db-env
     depends_on:
-      postgres:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
 
   provider:
     <<: *app
