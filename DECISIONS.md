@@ -216,12 +216,37 @@ Seed'de "en fazla 500 TL", en az bir alışverişi olan 124 kişiyi seçiyor. Hi
 | SMS parça sayısı, UCS-2 | UTF-16 birimi | Tek parça 70, çok parçada parça başına 67 birim |
 
 - İkisi de isim yerleştirildikten sonra hesaplanır. Parça sayısı onayı engellemez, yalnızca gösterilir. Örneğin içinde bir `€` olan 160 karakterlik GSM metni sınıra uyar ama 161 yer kapladığı için 2 parçadır.
-- ş, ğ, ı, İ, Ş, Ğ ve küçük ç GSM alfabesinde yoktur; biri bile geçse mesaj UCS-2 olur.
+- ş, ğ, ı, İ, Ş, Ğ ve küçük ç GSM alfabesinde yoktur; `₺`, `’` ve `…` da yoktur. Biri bile geçse mesaj UCS-2 olur. İsimdeki tek harf de yeter, bu yüzden parça sayısı kişi başına hesaplanır.
 - 2 yer kaplayan bir karakter iki parçaya bölünmez, sonraki parçaya geçer.
 - Metin gerçek kitlenin tamamıyla denenir. Sınırı aşan alıcı varsa onay engellenir, sayısı ve en uzun örnek gösterilir. Kontrol edilen metin gönderilen metindir.
-- İsim boşsa yedek hitap kullanılır ve sınır kontrolüne o da girer.
+- SMS, email konusu ve email gövdesi boş olamaz. Email konusunda satır sonu ve kontrol karakteri olamaz. SMS ve email gövdesinde kontrol karakterlerinden yalnızca satır sonu ve sekme olabilir; PostgreSQL NUL içeren metni kaydetmez, hata kayıt sırasında değil doğrulamada çıkmalıdır.
+- Email gövdesi düz metindir, HTML desteklenmez.
 
 **Alternatifler:** 70 karakterlik tek parça zorunluluğu Türkçe metni çok kısaltır. Alıcıyı atlamak veya metni kesmek pazarlamacının onayladığından farklı bir sonuç doğurur.
+
+### Yedek hitap: "Değerli Müşterimiz"
+
+İsim boşsa değişkenin yerine yazılır ve sınır kontrolüne girer.
+
+**Neden:** Değişkeni silmek "Merhaba ," bırakırdı; noktalamayı kodla düzeltmek hataya açıktır.
+
+**Bedel:** Her cümleye uymaz: "Sayın {{first_name}} Hanım", "Sayın Değerli Müşterimiz Hanım" olur. Kod bunu düzeltmez; yedek hitap gören kişi sayısını ve örnek metni hesaplar ki onaydan önce gösterilebilsin.
+
+### 50 karakterden uzun isim
+
+Yedek hitapla değiştirilir. Daha kısa isimler olduğu gibi yazılır, hiçbir isim kesilmez.
+
+**Neden:** Veritabanında isim uzunluğu sınırsızdır. 200 karakterlik tek bir bozuk kayıt, metin ne kadar kısalırsa kısalsın bütün kampanyanın onayını engellerdi.
+
+**Bedel:** Gerçekten bu kadar uzun ismi olan kişi mesajda adını görmez.
+
+### Değişkenler
+
+Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen alan, başka bir süslü parantez ve değişkene bitişik ek hatadır.
+
+**Neden:** `{first_name}` gibi bozuk bir değişken müşteriye ham hâliyle giderdi. Doğru ek ise isme göre değişir ("Ali'ye", "Can'a"), sabit bir ek çoğu isimde yanlış olur.
+
+**Bedel:** Metinde süslü parantez kullanılamaz. Değişkenden hemen sonra kesme işareti (yerine kullanılan ``‘ ’ ` ´`` dahil), harf veya rakam gelemez; `'{{first_name}}'` gibi tırnak içine almak da buna takılır.
 
 ## 13. Eval ve gerçek Claude API
 

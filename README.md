@@ -85,5 +85,8 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır. İlgili özellikler hen�
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.
 - Provider'a çıkmış istek, izin geri çekilse de durdurulamaz.
-- Email düz metindir.
+- Email düz metindir, HTML desteklenmez.
+- Tek kişiselleştirme değişkeni `{{first_name}}`'dir. Ek alamaz (`{{first_name}}'e`) ve metinde başka süslü parantez kullanılamaz.
+- Yedek hitap sabittir ("Değerli Müşterimiz") ve her cümleye uymayabilir. 50 karakterden uzun isimlerin yerine de o yazılır.
+- SMS parça sayısı tahmindir; operatör farklı bir kodlama kullanabilir.
 - Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.
