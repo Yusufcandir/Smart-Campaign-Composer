@@ -16,6 +16,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `cmd/setup`: şemayı ve seed'i kurup çıkar
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
+- `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler

@@ -1,4 +1,4 @@
-// Command provider sahte SMS/email provider'ı olacak. Şimdilik yalnızca sağlık durumunu bildirir.
+// Command provider sahte SMS/email provider'ıdır.
 package main
 
 import (
@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/provider"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/service"
 )
 
@@ -22,7 +23,13 @@ func run() error {
 	ctx, stop := service.SignalContext()
 	defer stop()
 
+	rates, err := provider.RatesFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+
 	mux := http.NewServeMux()
+	provider.New(provider.Random(rates)).Register(mux)
 	mux.HandleFunc("GET /healthz", service.Health(func(context.Context) error { return nil }))
 
 	ln, err := net.Listen("tcp", ":8080")

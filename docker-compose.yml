@@ -59,6 +59,11 @@ services:
   provider:
     <<: *app
     command: provider
+    environment:
+      PROVIDER_ERROR_RATE: ${PROVIDER_ERROR_RATE:-0.03}
+      PROVIDER_THROTTLE_RATE: ${PROVIDER_THROTTLE_RATE:-0.005}
+      PROVIDER_DROP_RATE: ${PROVIDER_DROP_RATE:-0.01}
+      PROVIDER_SLOW_RATE: ${PROVIDER_SLOW_RATE:-0.01}
 
 volumes:
   pgdata:

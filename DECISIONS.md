@@ -282,3 +282,13 @@ Kişiler, tutarlar ve olayların "kaç gün önce" olduğu her kurulumda aynıd�
 **Bedel:** Kitle kurulumdan sonra zamanla küçülür, 30 gün sonra boşalır. Veri `docker compose down -v` ile yenilenir.
 
 Var olan kayda dokunulmaz. Seed tekrar çalışınca satır çoğalmaz ve geri çekilmiş bir izin geri gelmez.
+
+## 16. Mock provider
+
+Provider her istekte nasıl davranacağını bir fonksiyona sorar. Çalışan serviste fonksiyon oranlara göre rastgele seçer, testte hazır bir listeyi sırayla verir. Böylece testler rastgeleliğe bağlı kalmaz.
+
+**Alternatif:** Senaryoyu istekteki özel bir header ile seçmek. Worker'ın bu header'ı göndermesi gerekirdi, test ayrıntısı üretim koduna sızardı.
+
+Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek gövdesi okunmadan sayılabilir, bu yüzden bozuk ve 429 alan istekler de sınıra dahildir. Geliş anı ile sayım aynı kilit altındadır.
+
+**Bedel:** 429 alan istekler de sayıldığı için sınırı aşmayı sürdüren istemci hiç kabul edilmez. Bizim worker'ımız 429'da kanalı durdurduğundan bu duruma düşmez.

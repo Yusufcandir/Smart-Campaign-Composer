@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması ve sahte kullanıcı verisi hazır. Kampanya akışı ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Kampanya akışı ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -47,13 +47,32 @@ Docker ve `make` dışında bir şey gerekmez. Testler container içinde, uygula
 |---|---|
 | `api` | `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Aynı health check, yalnızca Docker ağı içinde |
-| `provider` | Health check, yalnızca Docker ağı içinde |
+| `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
 
 Go servisleri tek imajı paylaşır.
 
+### Mock provider
+
+`POST /messages/sms` ve `POST /messages/email` isteklerini `Idempotency-Key` ile kabul eder. Kanal başına herhangi bir 1 saniyede 100'den fazla istek gelirse 429 döner. Bunun dışında rastgele hata üretir:
+
+| Davranış | Ortam değişkeni | Varsayılan |
+|---|---|---|
+| `500` | `PROVIDER_ERROR_RATE` | 0.03 |
+| `429` ve 1-2 sn `Retry-After` (sırayla saniye ve HTTP tarihi) | `PROVIDER_THROTTLE_RATE` | 0.005 |
+| Mesajı kabul edip bağlantıyı koparma | `PROVIDER_DROP_RATE` | 0.01 |
+| Mesajı kabul edip 7 sn sonra yanıtlama | `PROVIDER_SLOW_RATE` | 0.01 |
+
+Sayaçlar, herhangi bir 1 saniyedeki en yüksek istek sayısı dahil:
+
+```sh
+docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
+```
+
 ## Bilinen sınırlamalar
+
+- Mock provider anahtarları ve sayaçları bellekte tutar. Yeniden başlarsa önceki anahtarlar için çift mesaj koruması kaybolur.
 
 Aşağıdakiler onaylanan tasarımın sınırlarıdır. İlgili özellikler henüz yazılmadı.
 
