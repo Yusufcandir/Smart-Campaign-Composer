@@ -1,0 +1,260 @@
+# Kararlar
+
+Her kararda ne seçildiği, nedeni, değerlendirilen alternatifler ve bedeli yazar.
+
+## 1. Backend: Go
+
+**Neden:** Birden fazla worker ve eşzamanlı gönderim goroutine'lerle kolay yönetilir. API, worker ve mock provider aynı koddan küçük Docker imajlarıyla çalışır.
+
+**Alternatif:** PHP. Uzun yaşayan worker ve eşzamanlı HTTP için ek araç gerekir.
+
+## 2. Frontend: Vue
+
+**Neden:** E-posta seçimi serbest bırakıyor, case metni Vue istiyor. Vue ikisini de karşılar.
+
+## 3. Veritabanı ve kuyruk: PostgreSQL
+
+**Neden:** Onay ile mesajların kuyruğa yazılması tek transaction'da olur; biri kaydedilip diğeri kaybolmaz. İki kanalda toplam 200 mesaj/sn bu yapı için düşük bir yük.
+
+**Alternatif:** Redis veya ayrı bir mesaj kuyruğu. İki sistem arasında tutarlılık sorunu ve işletilecek ek bir servis getirir.
+
+**Bedel:** Kuyruk ve uygulama aynı veritabanını paylaşır. Çok daha yüksek hacimde ayrılmaları gerekir.
+
+**Kural:** Provider'a HTTP isteği sürerken veritabanı transaction'ı açık tutulmaz.
+
+## 4. Veri modeli: `messages` hem kayıt hem kuyruk
+
+**Neden:** Durum tek yerde olduğu için çökme senaryolarını anlamak ve test etmek kolay. Case deneme geçmişi istemiyor.
+
+| Alternatif | Neden seçilmedi |
+|---|---|
+| `messages` + `send_jobs` + `attempts` | Her denemenin kaydı kalır, ama üç tablonun uyumlu tutulması gerekir |
+| Alıcıları önizlemede `draft` satır olarak yazmak | Kitlenin onay anında sabitlenmesi kararıyla çelişir, onaylanmayan kampanyalar binlerce satır bırakır |
+
+**Bedel:** Yalnızca deneme sayısı ve son hata saklanır. Tek tek denemeler log'dadır.
+
+### Durumlar
+
+```text
+pending ──► sending ──► sent       provider kabul etti
+   ▲           ├──────► failed     gitmediği kesin
+   └─ tekrar ──┤
+               └──────► uncertain  denemeler bitti, gitmiş olabilir
+pending ──► skipped                izin yok, gitmediği kesin
+pending ──► failed / uncertain     son gönderim süresi doldu
+pending ──► uncertain              izin yok, önceki deneme gitmiş olabilir
+```
+
+Zaman aşımı, kopan bağlantı, 5xx ve worker çökmesi `maybe_accepted` işaretini koyar. İşaretli mesaj yalnızca `sent` veya `uncertain` olarak bitebilir. 429 kesin ret sayılır.
+
+### Aynı kişiye ikinci mesaj
+
+`UNIQUE (campaign_id, user_id, channel)`. Versiyon kısıta dahil değildir, yoksa iki versiyon aynı kişiye iki mesaj üretebilirdi. `users.phone` ve `users.email` de `UNIQUE`'tir.
+
+## 5. Belirsiz gönderim: `Idempotency-Key`
+
+Bağlantı koptuğunda mesajın gidip gitmediği bilinemez. Mesajın kimliği anahtar olarak gönderilir ve worker çökmesi dahil hiçbir denemede değişmez. Metin onayda satıra yazılır, denemeler arasında yeniden üretilmez.
+
+**Neden:** Aynı anahtarla tekrar denemek mesajı ne kaybeder ne de ikinci kez gönderir.
+
+**Alternatif:** Belirsiz mesajı hiç tekrar denememek. Çift gönderimi önler ama mesaj kaybolabilir.
+
+**Bedel:** "Tek mesaj" garantisi provider'ın anahtarı tanımasına bağlıdır. Provider anahtarı en az son gönderim süresi (1 saat) boyunca saklamalıdır.
+
+Mock provider anahtar kontrolü ile kabulü tek kilit altında yapar. Aynı anahtarla eşzamanlı gelen iki istekten biri mesajı oluşturur, diğeri aynı yanıtı alır. Anahtar aynı, içerik farklıysa 422 döner. Kayıtlar bellektedir; mock yeniden başlarsa silinir.
+
+## 6. Worker çökmesi ve süreler
+
+| Süre | Değer | Neden |
+|---|---|---|
+| HTTP toplam süresi | 5 sn, mesajı alma anından başlar | Normal gecikmeye yer bırakır, takılan isteği keser |
+| Lease (`lease_until`) | 15 sn | HTTP süresinin üç katı; çalışan worker'ın işi elinden alınmaz |
+| Slot, normal bitiş | Yanıttan 1 sn sonra boşalır | Bkz. karar 7 |
+| Slot, çökme | Lease ile birlikte, alındıktan 15 sn sonra boşalır | Ayrı bir temizlik işi gerekmez |
+
+Slot ve mesaj aynı transaction'da alınır, sonuç ve slotun boşalması da aynı transaction'da yazılır. Lease süresi dolan `sending` satırını başka bir worker alır ve `maybe_accepted` işaretini koyar.
+
+Her almada `claim_no` artar. Sonuç yalnızca `claim_no` hâlâ aynıysa yazılır; donup geç uyanan worker yeni sonucu ezemez.
+
+Slot satırı da sahibini (`message_id`, `claim_no`) tutar ve yalnızca bu ikisi eşleşirse boşaltılır. Böylece 15 saniyeden sonra uyanan worker, artık başka bir denemeye ait olan slotu boşaltamaz.
+
+Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına bakar, dolduysa göndermez. Bu kontrol ile gönderim arasında donarsa istek yine çıkabilir: anahtar sayesinde ikinci mesaj oluşmaz, ama o istek hız sınırının dışında kalır.
+
+## 7. Hız sınırı: kanal başına 100 slot
+
+`rate_slots` tablosunda kanal başına 100 satır vardır. Her deneme bir slot alır ve slot yanıttan 1 saniye sonra boşalır. Aynı slotun iki isteği provider'a 1 saniyeden yakın varamaz; bu yüzden herhangi bir 1 saniyelik aralıkta en fazla 100 istek varır. Tekrar denemeler de slot harcar.
+
+**Neden:** Sınır yalnızca bizim çıkışımızda değil, provider tarafında ve birden fazla worker ile de korunur.
+
+| Alternatif | Herhangi bir 1 saniyede en fazla |
+|---|---|
+| Sabit pencere | 200, pencere sınırında |
+| Token bucket (100 hız, 100 birikim) | 200 |
+| 10 ms sabit aralık | Çıkışta 100, ağ gecikmesiyle varışta aşabilir |
+
+**Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
+
+Süreler veritabanı saatine göre ölçülür (`clock_timestamp()`), worker saatlerine güvenilmez.
+
+## 8. Retry ve 429
+
+| Durum | Davranış | Deneme hakkı |
+|---|---|---|
+| 5xx, zaman aşımı, kopan bağlantı, çökme | Üstel bekleme ve rastgele sapma ile tekrar | Düşer, en fazla 5 |
+| 429 | Bütün kanal bekler | Düşmez |
+| 429 dışındaki 4xx | Tekrar denenmez | - |
+
+**429'da neden bütün kanal:** Sınırı koyan provider'a başka mesajlarla yüklenmemek için. `channels.paused_until` veritabanında olduğundan bütün worker'lar uyar. Yeni süre öncekinden kısaysa bekleme kısalmaz. Alternatif yalnızca o mesajı bekletmekti; daha hızlı ama provider'ı zorlamayı sürdürürdü. 429 yazıldığı sırada yolda olan istekler yine de varır.
+
+**Sonsuz bekleme:** Her mesajın onaydan 1 saat sonra dolan bir `deadline_at` değeri vardır. Süre dolunca, kanal beklemede olsa bile mesaj `failed` veya `maybe_accepted` ise `uncertain` olur. Geç kalmış bir kampanya mesajını göndermektense durmak tercih edildi.
+
+| `Retry-After` | Bekleme |
+|---|---|
+| Saniye | O kadar |
+| HTTP tarihi | Yanıtın `Date` header'ına göre fark + 1 sn. `Date` yoksa kendi saatimize göre |
+| Yok veya geçersiz (`abc`, negatif, ondalıklı) | 5 sn, log'a uyarı |
+| Geçmiş tarih veya `0` | 1 sn, sıkı döngüyü önlemek için |
+| 24 saatten uzun | 24 saat, bozuk bir header kanalı süresiz kilitlemesin |
+
+## 9. Onay, görülen versiyona bağlıdır
+
+Metin, segment veya kanal değişince ya da önizleme yenilenince değişmez bir `campaign_versions` satırı oluşur. Satır alıcıların, adreslerin ve kişiye özel metinlerin özetini (SHA-256) tutar. Onay isteği bu versiyonun kimliğini gönderir.
+
+| Durum | Sonuç |
+|---|---|
+| Versiyon güncel, özet aynı | Mesajlar yazılır |
+| Versiyon eski | 409 |
+| Kitle, izin, adres veya isim değişmiş | 409, yeni kişi sayısı ve yeniden onay |
+| Aynı onay tekrar gelmiş | İlk sonuç döner |
+
+**Neden:** Tek kural daha anlaşılır. Alternatif, izin kaybı gibi azalmaları kabul edip devam etmekti.
+
+**Bedel:** Verisi sık değişen bir sistemde sık sık yeniden onay ister.
+
+### Aynı veri görüntüsü ve eşzamanlı onaylar
+
+Tek READ COMMITTED transaction:
+
+1. Kampanya satırı `FOR UPDATE` ile kilitlenir. Onaylanmışsa ilk sonuç döner, versiyon eskiyse 409.
+2. Kitle, izinler ve isimler **tek SELECT** ile belleğe okunur.
+3. Metinler bu listeden üretilir, özet bu listeden hesaplanır.
+4. Özet aynıysa mesajlar **aynı listeden** yazılır, kampanya onaylanır.
+
+Özet ve yazma ikinci bir sorguya dayanmadığı için farklı veri göremez. İkinci onay 1. adımda bekler, kilidi alınca onaylanmış kampanyayı görür. Yeni versiyon oluşturmak da aynı kilidi alır. `UNIQUE` kısıtı son güvencedir.
+
+**Alternatif:** REPEATABLE READ. Aynı görüntüyü sağlar, ama bekleyen ikinci onay serialization hatası (40001) alır ve transaction'ı baştan deneyen ek kod gerekir.
+
+### "Son N gün" penceresi
+
+Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınırı yoktur. Yalnızca zaman geçtiği için kitle değişmez, ama önizlemeden sonraki alışverişler dikkate alınır.
+
+**Bedel:** Önizlemeden günler sonra onaylanan kampanyada pencere 30 günden uzundur.
+
+## 10. İzinler ve kitle
+
+- Kitle onay anında sabitlenir. İzin her denemeden hemen önce, mesajın alındığı transaction'da yeniden kontrol edilir.
+- Önceki denemesi belirsiz olan mesaj, izin geri çekildiyse tekrar denenmez ve `uncertain` olur. İlk deneme ulaşmadıysa tekrar denemek izinsiz gönderim olurdu.
+- Kanal izni LLM kuralının parçası değildir, her zaman backend uygular.
+
+**Bedel:** Provider'a çıkmış istek geri alınamaz. Onaydan sonra alışveriş yapan kişi mesajı yine alır; bu bilinçli bir karardır.
+
+## 11. Segment kuralı
+
+- Claude yalnızca izinli alanlardan JSON üretir: şehir listesi, son N günde sepet, son N günde alışveriş, toplam harcama. Koşullar "ve" ile bağlanır.
+- Backend alanları, işleçleri ve değerleri doğrular. SQL sabit parçalardan kurulur, değerler parametre olarak verilir. LLM çıktısı hiçbir zaman SQL metnine girmez.
+- Desteklenmeyen koşul sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye giderdi.
+- "Son 30 günde sepete ekleyip alışveriş yapmayan" ifadesinde 30 gün iki koşulu da kapsar. Arayüz bu yorumu açıkça gösterir.
+
+**Alternatif:** Genel "veya" ve iç içe koşullar. Doğrulaması ve pazarlamacıya anlatılması zor; pratik ihtiyacı şehir listesi karşılıyor.
+
+## 12. İçerik ve SMS sınırı
+
+İki ayrı hesap vardır:
+
+| Hesap | Nasıl sayılır | Sonuç |
+|---|---|---|
+| Karakter sınırı | UTF-16 birimi. `€` 1, çoğu emoji 2 | SMS 160'ı, email konusu 80'i aşarsa onay engellenir |
+| SMS parça sayısı, GSM | Uzantı karakterleri (`€ [ ] { } \ ~ ^ \|`) 2, diğerleri 1 yer | Tek parça 160, çok parçada parça başına 153 yer |
+| SMS parça sayısı, UCS-2 | UTF-16 birimi | Tek parça 70, çok parçada parça başına 67 birim |
+
+- İkisi de isim yerleştirildikten sonra hesaplanır. Parça sayısı onayı engellemez, yalnızca gösterilir. Örneğin içinde bir `€` olan 160 karakterlik GSM metni sınıra uyar ama 161 yer kapladığı için 2 parçadır.
+- ş, ğ, ı, İ, Ş, Ğ ve küçük ç GSM alfabesinde yoktur; biri bile geçse mesaj UCS-2 olur.
+- 2 yer kaplayan bir karakter iki parçaya bölünmez, sonraki parçaya geçer.
+- Metin gerçek kitlenin tamamıyla denenir. Sınırı aşan alıcı varsa onay engellenir, sayısı ve en uzun örnek gösterilir. Kontrol edilen metin gönderilen metindir.
+- İsim boşsa yedek hitap kullanılır ve sınır kontrolüne o da girer.
+
+**Alternatifler:** 70 karakterlik tek parça zorunluluğu Türkçe metni çok kısaltır. Alıcıyı atlamak veya metni kesmek pazarlamacının onayladığından farklı bir sonuç doğurur.
+
+## 13. Eval ve gerçek Claude API
+
+- `make test` mock LLM ile çalışır ve key gerektirmez. Mock, Claude'un doğruluğunu ölçmez; yalnızca kendi kodumuzu test eder.
+- Doğruluk ayrı bir `make eval` komutuyla, gerçek API'ye karşı ölçülür. Az sayıda brief'le denenebilir, token ve tahmini maliyeti yazar, sonucu dosyaya kaydeder.
+- Eval kuralın metnini değil, sabit seed ve sabit `as_of` ile **seçtiği kullanıcı kümesini** beklenenle karşılaştırır; eksik ve fazla kişi sayısını yazar. Aynı kitleyi veren farklı yazılmış iki kural eşit sayılır.
+- Varsayılan model `claude-haiku-5-5`, ortam değişkeniyle değişir. Bütçe 2 dolar olduğu için küçük model seçildi.
+
+## 14. LLM entegrasyonu
+
+### Stream ve yapılandırılmış JSON
+
+İki ayrı çağrı yapılır:
+
+1. **Segment:** Stream edilmez. JSON doğrulanır, kişi sayısı gösterilir. Kural geçersizse veya desteklenmeyen koşul varsa ikinci çağrı yapılmaz.
+2. **İçerik:** SMS metni, email konusu ve email gövdesi tek bir JSON olarak stream edilir. Backend gelen parçalardan alan metinlerini ayıklayıp ekrana aktarır.
+
+Ekranda akan metin yalnızca taslaktır. Stream bitince JSON'un tamamı ayrıştırılıp doğrulanır ve ekrandaki metnin yerine geçer. Yalnızca bu son hali kaydedilir ve onaylanabilir.
+
+| Alternatif | Neden seçilmedi |
+|---|---|
+| Segment ve içerik tek çağrıda | Segment reddedilse bile içerik için token harcanır |
+| Düz metin stream, sonra ayrı bir JSON çağrısı | İkinci çağrı ekranda görülenden farklı metin üretebilir |
+| JSON'u bekleyip metni sonra akıyormuş gibi göstermek | Gerçek stream değildir |
+
+### Hatalı veya eksik çıktı
+
+| Durum | Davranış |
+|---|---|
+| Şemaya veya içerik kurallarına uymayan JSON | Hata nedeni modele verilerek bir kez daha denenir |
+| Zaman aşımı, API hatası | Bir kez daha denenir |
+| Yarıda kesilen veya token sınırına takılan stream | Ekrandaki taslak silinir, baştan bir kez daha denenir |
+| İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir |
+| Tarayıcı bağlantısı kopar | Üretim iptal edilir, kalan metin için token harcanmaz |
+
+Her çağrı için toplam en fazla iki deneme yapılır. Yarım çıktı hiçbir zaman kaydedilmez ve onaya sunulmaz.
+
+### İndirim oranı
+
+Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten ve üretilen her metinden LLM kullanmadan çıkarır.
+
+- Mesajda brief'te olmayan bir oran varsa çıktı geçersizdir ve yukarıdaki kuralla yeniden denenir.
+- Brief'teki oran mesajda hiç yoksa uyarı gösterilir. Engellenmez, çünkü brief'teki her yüzde indirim olmayabilir.
+- Pazarlamacı oranı elle değiştirirse uyarı gösterilir ama engellenmez; son karar insanındır.
+
+**Alternatif:** Oranı modele kontrol ettirmek. Hatayı yapan modelin kendi hatasını yakalamasına güvenmek olurdu.
+
+**Bedel:** Yalnızca yüzde kontrol edilir. Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz.
+
+### Prompt injection
+
+Brief güvenilmeyen girdidir. Katmanlar:
+
+1. **Girdi:** Brief'in uzunluğu sınırlıdır. Talimatlardan ayrı, veri olarak gönderilir. Bu katman tek başına güvenilir değildir.
+2. **Yetki:** Modelin aracı, veritabanı erişimi ve gizli bilgisi yoktur. Kullanıcı verisi modele gönderilmez, isim `{{first_name}}` olarak kalır.
+3. **Segment:** İzinli alan listesi ve parametreli SQL (karar 11). Kanal iznini her zaman backend uygular.
+4. **İçerik:** Bilinmeyen değişken veya brief'te olmayan bağlantı içeren çıktı reddedilir. Email düz metindir, arayüz metni HTML olarak işlemez.
+5. **İnsan:** Segment okunur cümleyle ve kişi sayısıyla gösterilir. Bütün kullanıcıları seçen kural ayrıca uyarı verir. Onay görülen versiyona bağlıdır (karar 9).
+
+**Garanti edilen:** Model SQL çalıştıramaz, izinleri aşamaz, kullanıcı verisi göremez ve onaysız gönderim yapamaz.
+
+**Garanti edilemeyen:**
+
+- Şemaya uyan ama yanlış bir segment veya uygunsuz bir metin üretilmesi. Yalnızca insan onayı yakalar.
+- Desteklenmeyen koşulun bildirilmesi. Bunu model bildirir; sessizce atlarsa backend bilemez. Bu yüzden kural brief'in yanında gösterilir ve eval'de böyle brief'ler bulunur.
+
+### 6. adımda netleşecek
+
+Güncel Claude dokümanına bakılmadan kesinleştirilmeyenler:
+
+- Yapılandırılmış JSON için kullanılacak API özelliği ve stream ile birlikte nasıl çalıştığı
+- Şemanın neleri API tarafında zorlayabildiği, neyin yalnızca backend'de kontrol edileceği
+- Token sınırına takılma ve modelin reddetmesi durumlarının yanıtta nasıl göründüğü
+- Zaman aşımı değerleri ve SDK'nın kendi retry davranışının kapatılması
