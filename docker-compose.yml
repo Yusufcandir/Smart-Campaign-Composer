@@ -1,0 +1,53 @@
+x-app: &app
+  image: smart-campaign-composer
+  build: .
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+x-db-env: &db-env
+  DATABASE_URL: postgres://campaign:campaign@postgres:5432/campaign?sslmode=disable
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.25
+    environment:
+      POSTGRES_USER: campaign
+      POSTGRES_PASSWORD: campaign
+      POSTGRES_DB: campaign
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h: ilk kurulumdaki geçici sunucu TCP dinlemez, erken "hazır" denmesin
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "campaign"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    <<: *app
+    command: api
+    environment: *db-env
+    ports:
+      # Giriş ekranı yok, yalnızca bu bilgisayardan erişilsin
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: worker
+    environment: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  provider:
+    <<: *app
+    command: provider
+
+volumes:
+  pgdata:

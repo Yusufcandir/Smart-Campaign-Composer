@@ -1,0 +1,6 @@
+# İmaja yalnızca Go kaynakları girer; .env ve oturum kayıtları giremez
+*
+!go.mod
+!go.sum
+!cmd
+!internal
