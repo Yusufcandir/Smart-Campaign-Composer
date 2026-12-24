@@ -59,7 +59,7 @@ Kodda bir hata olsa bile veritabanı şunları reddeder:
 - `lease_until` olmadan `sending`; boş `next_attempt_at` veya `deadline_at`. Böyle bir mesaj sonsuza kadar takılırdı
 - Başka kampanyanın versiyonunu taşıyan mesaj veya onay
 
-Mesaj kimliği UUID'dir. Sıralı sayı olsaydı, veritabanı sıfırlanınca eski bir `Idempotency-Key` yeniden üretilir ve provider yeni mesajı gönderilmiş sanabilirdi.
+Mesaj kimliği UUID'dir. Sıralı sayı olsaydı, veritabanı sıfırlanınca eski bir `Idempotency-Key` yeniden üretilirdi. Provider içerik farklıysa yeni mesajı 422 ile reddeder, aynıysa eski yanıtı döner (karar 5); iki durumda da mesaj gitmezdi.
 
 `created_at` mesajın kuyruğa girdiği, `finished_at` son durumuna ulaştığı andır. Ayrı bir `sent_at` yoktur; `sent` satırda `finished_at` gönderim anıdır.
 
