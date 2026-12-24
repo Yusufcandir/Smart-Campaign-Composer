@@ -1,0 +1,274 @@
+// Package generate brief'ten kitleyi ve mesaj içeriğini üretir, ilerlemeyi olay olarak bildirir.
+package generate
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
+)
+
+const (
+	maxAttempts    = 2
+	segmentTimeout = 30 * time.Second
+	contentTimeout = 60 * time.Second
+
+	// 429 ve 529'dan sonraki bekleme. SDK'nın kendi beklemesi retry ile birlikte kapalıdır.
+	busyWait    = 2 * time.Second  // retry-after yoksa
+	maxBusyWait = 10 * time.Second // retry-after bundan uzunsa beklenmez, hata gösterilir
+)
+
+// Generator iki LLM çağrısını, doğrulamayı ve yeniden denemeyi yürütür.
+type Generator struct {
+	Client   llm.Client
+	Model    string // ekranda gösterilen ad
+	Audience func(context.Context, *segment.Rule) ([]segment.Recipient, error)
+}
+
+// Tarayıcıya giden olayların verileri.
+type (
+	startEvent struct {
+		Model string `json:"model"`
+	}
+	segmentEvent struct {
+		Description     string `json:"description"`
+		Everyone        bool   `json:"everyone"`
+		Recipients      int    `json:"recipients"`
+		SMSRecipients   int    `json:"sms_recipients"`
+		EmailRecipients int    `json:"email_recipients"`
+	}
+	textEvent struct {
+		Field string `json:"field"`
+		Text  string `json:"text"`
+	}
+	resetEvent struct {
+		Reason string `json:"reason"`
+	}
+	contentEvent struct {
+		SMS          string   `json:"sms"`
+		EmailSubject string   `json:"email_subject"`
+		EmailBody    string   `json:"email_body"`
+		Warnings     []string `json:"warnings"`
+	}
+	errorEvent struct {
+		Message  string   `json:"message"`
+		Examples []string `json:"examples,omitempty"`
+	}
+)
+
+// userError metni olduğu gibi pazarlamacıya gösterilebilen hatadır.
+type userError string
+
+func (e userError) Error() string { return string(e) }
+
+const (
+	errShutdown = userError("Sunucu kapanıyor. Biraz sonra yeniden deneyin.")
+	errNobody   = userError("Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin.")
+	errAudience = userError("Kitle hesaplanamadı. Yeniden deneyin.")
+)
+
+// invalidError çıktının kurallara uymadığını söyler. Metni modele geri verilir.
+type invalidError struct {
+	problem string
+	tooLong bool // tek sorun uzunluk
+}
+
+func (e *invalidError) Error() string { return e.problem }
+
+// Run üretimi baştan sona yürütür. Son olay her zaman content veya error'dur.
+func (g *Generator) Run(ctx context.Context, brief string, emit func(event string, data any)) {
+	emit("start", startEvent{g.Model})
+	if err := g.run(ctx, brief, emit); err != nil {
+		slog.Warn("generation failed", "error", err)
+		emit("error", describe(err))
+	}
+}
+
+func (g *Generator) run(ctx context.Context, brief string, emit func(string, any)) error {
+	var rule *segment.Rule
+	err := attempt(ctx, segmentTimeout, emit, llm.Request{Brief: brief}, g.Client.Segment,
+		func(output string) (err error) {
+			rule, err = segment.Parse([]byte(output))
+			var unsupported *segment.UnsupportedError
+			if err != nil && !errors.As(err, &unsupported) {
+				return &invalidError{problem: err.Error()}
+			}
+			return err
+		})
+	if err != nil {
+		return err
+	}
+
+	recipients, err := g.Audience(ctx, rule)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if err != nil {
+		slog.Error("audience query failed", "error", err)
+		return errAudience
+	}
+	var smsNames, emailNames []string
+	for _, r := range recipients {
+		if r.Phone != nil {
+			smsNames = append(smsNames, r.FirstName)
+		}
+		if r.Email != nil {
+			emailNames = append(emailNames, r.FirstName)
+		}
+	}
+	emit("segment", segmentEvent{rule.Describe(), rule.Everyone(),
+		len(recipients), len(smsNames), len(emailNames)})
+	if len(recipients) == 0 {
+		return errNobody
+	}
+
+	content, err := g.content(ctx, brief, smsNames, emailNames, emit)
+	if err != nil {
+		return err
+	}
+	emit("content", content)
+	return nil
+}
+
+func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNames []string,
+	emit func(string, any)) (*contentEvent, error) {
+	req := llm.Request{
+		Brief:        brief,
+		SMS:          message.SMS.Limit(smsNames),
+		EmailSubject: message.EmailSubject.Limit(emailNames),
+	}
+	call := func(ctx context.Context, req llm.Request) (string, error) {
+		d := draft{emit: func(field, text string) { emit("text", textEvent{field, text}) }}
+		return g.Client.Content(ctx, req, d.write)
+	}
+
+	// Tek sorunu uzunluk olan metin elle kısaltılabilir, bu yüzden saklanır.
+	var best *contentEvent
+	bestExcess := math.MaxInt
+	err := attempt(ctx, contentTimeout, emit, req, call, func(output string) error {
+		content, err := parseContent(brief, output)
+		if err != nil {
+			return err
+		}
+		excess, problem := checkLength(content, req, smsNames, emailNames)
+		if excess <= bestExcess {
+			best, bestExcess = content, excess
+		}
+		if excess > 0 {
+			return &invalidError{problem: problem, tooLong: true}
+		}
+		return nil
+	})
+	if best == nil {
+		return nil, err
+	}
+	var invalid *invalidError
+	if err != nil && !(errors.As(err, &invalid) && invalid.tooLong) {
+		slog.Warn("second attempt failed, keeping first text", "error", err)
+		best.Warnings = append(best.Warnings, "Metin kısaltılamadı: ikinci deneme başarısız oldu, ilk metin gösteriliyor.")
+	}
+	return best, nil
+}
+
+// attempt çağrıyı en fazla iki kez dener. check çıktıyı doğrular; *invalidError dönerse
+// çıktı ve nedeni ikinci denemede modele verilir.
+func attempt(ctx context.Context, timeout time.Duration, emit func(string, any), req llm.Request,
+	call func(context.Context, llm.Request) (string, error), check func(output string) error) error {
+	for n := 1; ; n++ {
+		callCtx, cancel := context.WithTimeout(ctx, timeout)
+		output, err := call(callCtx, req)
+		cancel()
+		if err == nil {
+			err = check(output)
+		}
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil { // sayfa kapandı veya sunucu kapanıyor
+			return context.Cause(ctx)
+		}
+		wait, retry := retryAfter(err)
+		if n == maxAttempts || !retry {
+			return err
+		}
+
+		slog.Warn("llm attempt failed, retrying", "error", err, "wait", wait)
+		reason := "Yanıt tamamlanamadı, yeniden deneniyor."
+		var invalid *invalidError
+		if errors.As(err, &invalid) {
+			req.Previous, req.Problem = output, invalid.problem
+			reason = "Çıktı kurallara uymadı, yeniden yazılıyor: " + invalid.problem
+		} else if wait > 0 {
+			reason = fmt.Sprintf("LLM şu an yoğun, %d saniye sonra yeniden denenecek.", seconds(wait))
+		}
+		emit("reset", resetEvent{reason})
+
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(wait):
+		}
+	}
+}
+
+// retryAfter hatanın yeniden denenip denenmeyeceğini ve önce ne kadar bekleneceğini söyler.
+func retryAfter(err error) (wait time.Duration, retry bool) {
+	var (
+		unknown     *llm.UnknownBriefError
+		unsupported *segment.UnsupportedError
+		busy        *llm.BusyError
+	)
+	switch {
+	case errors.Is(err, llm.ErrPermanent), errors.Is(err, llm.ErrRefused),
+		errors.As(err, &unknown), errors.As(err, &unsupported):
+		return 0, false
+	case errors.As(err, &busy):
+		if busy.RetryAfter <= 0 {
+			return busyWait, true
+		}
+		return busy.RetryAfter, busy.RetryAfter <= maxBusyWait
+	}
+	return 0, true
+}
+
+// describe hatayı pazarlamacıya gösterilecek metne çevirir. Beklenmeyen hatanın
+// ayrıntısı yalnızca loga yazılır.
+func describe(err error) errorEvent {
+	var (
+		user        userError
+		invalid     *invalidError
+		unknown     *llm.UnknownBriefError
+		unsupported *segment.UnsupportedError
+		busy        *llm.BusyError
+	)
+	switch {
+	case errors.As(err, &user):
+		return errorEvent{Message: user.Error()}
+	case errors.As(err, &unsupported):
+		return errorEvent{Message: unsupported.Error()}
+	case errors.As(err, &unknown):
+		return errorEvent{Message: unknown.Error(), Examples: unknown.Examples}
+	case errors.As(err, &invalid):
+		return errorEvent{Message: "Model iki denemede de kurallara uyan bir çıktı üretemedi: " + invalid.problem}
+	case errors.As(err, &busy):
+		if busy.RetryAfter > 0 {
+			return errorEvent{Message: fmt.Sprintf("LLM şu an yoğun. %d saniye sonra yeniden deneyin.", seconds(busy.RetryAfter))}
+		}
+		return errorEvent{Message: "LLM şu an yoğun. Biraz sonra yeniden deneyin."}
+	case errors.Is(err, llm.ErrRefused):
+		return errorEvent{Message: "Model bu brief için yanıt vermeyi reddetti. Brief'i değiştirip yeniden deneyin."}
+	case errors.Is(err, llm.ErrPermanent):
+		return errorEvent{Message: "LLM isteği kabul edilmedi. API key'i, bakiyeyi ve harcama sınırını kontrol edin."}
+	case errors.Is(err, context.DeadlineExceeded):
+		return errorEvent{Message: "LLM zamanında yanıt vermedi. Yeniden deneyin."}
+	}
+	return errorEvent{Message: "LLM yanıtı alınamadı veya yarıda kesildi. Yeniden deneyin."}
+}
+
+func seconds(d time.Duration) int { return int(math.Ceil(d.Seconds())) }

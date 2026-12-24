@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Kampanya akışı ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor, şimdilik yalnızca mock LLM ile. Kampanya kaydı, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -45,13 +45,41 @@ Docker ve `make` dışında bir şey gerekmez. Testler container içinde, uygula
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | `POST /api/generate` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
 
 Go servisleri tek imajı paylaşır.
+
+### Kampanya metni üretme
+
+`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner.
+
+```sh
+curl -N http://localhost:8080/api/generate -d '{"brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır."}'
+```
+
+Windows PowerShell tırnakları ve Türkçe harfleri bozduğu için brief dosyadan gönderilir:
+
+```powershell
+[IO.File]::WriteAllText("$env:TEMP\brief.json", '{"brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır."}')
+curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.json"
+```
+
+| Olay | Anlamı |
+|---|---|
+| `start` | Kullanılan model. `mock` ise metinler hazır örnektir, Claude çağrılmaz |
+| `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı |
+| `text` | Bir alanın taslağına eklenecek parça |
+| `reset` | Taslak silinmeli, yeniden deneniyor; nedeni içinde |
+| `content` | Doğrulanmış son metinler ve uyarılar. Taslağın yerine geçer |
+| `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir |
+
+Son olay her zaman `content` veya `error`'dur; ikisi de gelmeden biten akış bağlantının koptuğunu gösterir.
+
+**Mock LLM** yalnızca hazır brief'lerle çalışır. Listeyi görmek için başka bir brief gönder.
 
 ### Mock provider
 
@@ -72,16 +100,18 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 
 ## Bilinen sınırlamalar
 
+- Mock LLM serbest brief'le çalışmaz, yalnızca beş hazır örneği tanır.
 - Mock provider anahtarları ve sayaçları bellekte tutar. Yeniden başlarsa önceki anahtarlar için çift mesaj koruması kaybolur.
 
-Aşağıdakiler onaylanan tasarımın sınırlarıdır. İlgili özellikler henüz uygulamaya bağlı değil.
+Aşağıdakiler onaylanan tasarımın sınırlarıdır. Bir kısmının özelliği (onay, gönderim) henüz yazılmadı.
 
 - **Desteklenmeyen koşulu model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez.
 - Kitle koşulları "ve" ile bağlanır; genel "veya" yoktur.
 - Bölgeler ("Ege bölgesi") desteklenmez, şehirler tek tek yazılır.
 - Süreli harcama ("son 90 günde 1000 TL") ve alışveriş sayısı ("en az 3 kez") desteklenmez.
 - Az harcayanlarla hiç alışveriş yapmayanlar tek kampanyada birlikte seçilemez.
-- **Mesajda yalnızca yüzde oranı kontrol edilir.** Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz.
+- **Mesajda yalnızca yüzde oranı ve bağlantı kontrol edilir.** Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. `https://` olmadan yazılmış, uzantısı yaygın olmayan bir adres de gözden kaçar.
+- **Rakamsız indirim ifadeleri yakalanmaz.** Mesaj "yarı fiyatına" veya "iki kat indirim" derse bu, brief'teki oranla karşılaştırılmaz.
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.
 - Provider'a çıkmış istek, izin geri çekilse de durdurulamaz.

@@ -261,7 +261,7 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 
 İki ayrı çağrı yapılır:
 
-1. **Segment:** Stream edilmez. JSON doğrulanır, kişi sayısı gösterilir. Kural geçersizse veya desteklenmeyen koşul varsa ikinci çağrı yapılmaz.
+1. **Segment:** Stream edilmez. JSON doğrulanır; toplam kişi, SMS alacak ve email alacak kişi sayısı gösterilir. Kural geçersizse, desteklenmeyen koşul varsa veya kitle 0 kişiyse ikinci çağrı yapılmaz ve nedeni gösterilir.
 2. **İçerik:** SMS metni, email konusu ve email gövdesi tek bir JSON olarak stream edilir. Backend gelen parçalardan alan metinlerini ayıklayıp ekrana aktarır.
 
 Ekranda akan metin yalnızca taslaktır. Stream bitince JSON'un tamamı ayrıştırılıp doğrulanır ve ekrandaki metnin yerine geçer. Yalnızca bu son hali kaydedilir ve onaylanabilir.
@@ -272,21 +272,59 @@ Ekranda akan metin yalnızca taslaktır. Stream bitince JSON'un tamamı ayrışt
 | Düz metin stream, sonra ayrı bir JSON çağrısı | İkinci çağrı ekranda görülenden farklı metin üretebilir |
 | JSON'u bekleyip metni sonra akıyormuş gibi göstermek | Gerçek stream değildir |
 
+### Arayüz ve olaylar
+
+`llm.Client` iki metottan oluşur: `Segment` ve `Content`. Her metot tek deneme yapar ve ham JSON döner. Doğrulama, yeniden deneme ve metin ayıklama arayüzün dışındadır; mock ile gerçek Claude aynı koddan geçer.
+
+Tarayıcı `POST /api/generate` ile tek istek atar, yanıt SSE biçiminde akar. Sayfa kapanırsa hangi çağrı sürüyorsa o iptal olur.
+
+**Alternatif:** Tarayıcının `EventSource` aracı. Yalnızca GET yapar ve bağlantı kopunca kendiliğinden yeniden bağlanır; üretim habersiz tekrar başlar, token harcardı.
+
+Brief 1-2.000 karakter olmalıdır, değilse stream başlamadan 400 döner. 2.000 karakter bir kampanya isteği için fazlasıyla yeter; sınır, tek istekte harcanabilecek token'ı ve prompt injection için kullanılabilecek alanı kısıtlar. Veritabanındaki sınırla aynıdır, üretilen kampanya kaydedilirken reddedilmez.
+
 ### Hatalı veya eksik çıktı
 
 | Durum | Davranış |
 |---|---|
-| Şemaya veya içerik kurallarına uymayan JSON | Hata nedeni modele verilerek bir kez daha denenir |
-| Zaman aşımı, API hatası | Bir kez daha denenir |
+| Şemaya veya içerik kurallarına uymayan JSON | Önceki çıktı ve bütün hata nedenleri modele verilerek bir kez daha denenir |
+| Zaman aşımı, bağlantı hatası, geçici API hatası | Bir kez daha denenir |
+| 429 ve 529 | `retry-after` kadar, yoksa 2 saniye beklenip bir kez daha denenir. `retry-after` 10 saniyeden uzunsa beklenmez, süre söylenerek hata gösterilir |
 | Yarıda kesilen veya token sınırına takılan stream | Ekrandaki taslak silinir, baştan bir kez daha denenir |
+| Kalıcı hata: geçersiz key, hatalı istek, bakiye, harcama sınırı | Yeniden denenmez |
+| Model reddi | Yeniden denenmez, brief'in değiştirilmesi istenir |
 | İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir |
-| Tarayıcı bağlantısı kopar | Üretim iptal edilir, kalan metin için token harcanmaz |
+| Tarayıcı bağlantısı kopar veya 5 saniye veri okumaz | Model çağrısı veya bekleme iptal edilir, yeniden denenmez |
+| Sunucu kapanır | Stream hata olayıyla hemen biter, diğer istekler tamamlanır |
 
 Her çağrı için toplam en fazla iki deneme yapılır. Yarım çıktı hiçbir zaman kaydedilmez ve onaya sunulmaz.
 
+**Neden 10 saniye:** Ekran başında bir kişi bekliyor. Bundan uzun bir beklemede ne kadar süreceğini söyleyip kararı ona bırakmak, donmuş gibi duran bir ekrandan iyidir. SDK'nın kaynak kodunda da `retry-after` yoksa bekleme en çok 8 saniyedir.
+
+**Bedel:** İptal edilen isteğin faturasının tam nerede durduğunu Claude dokümanı söylemiyor; o ana kadar üretilen token'lar ücretlendirilebilir.
+
+### Uzunluk sınırı
+
+Model sınırı ilk denemede öğrenir. Her kanal için o kanalın alıcılarında görünen en uzun isim (yedek hitap dahil) hesaplanır ve istekte sayı olarak bulunur; isim gönderilmez. Değişken metinde kaç kez geçiyorsa isim o kadar sayılır. 41 karakterlik isimle SMS'te bir kullanımda 119, iki kullanımda 78 karakter kalır.
+
+Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez yeniden denenir. Tek sorunu uzunluk olan metin saklanır:
+
+- İkinci metin sınıra uyarsa o gösterilir.
+- İkisi de uzunsa daha az aşanı uyarıyla gösterilir.
+- İkinci deneme hata alırsa veya başka bir kuralı bozarsa ilk metin uyarıyla gösterilir.
+
+**Neden:** Uzun metni pazarlamacı elle kısaltabilir. Karar 12'ye göre onay o zamana kadar zaten engellidir.
+
+### Mock LLM
+
+Beş hazır brief'i büyük-küçük harf ve boşluk farkına bakmadan tanır. Tanımadığı brief'te hata verir ve örnekleri liste olarak döner. Biri ilk denemede bilerek uydurma bir oran üretir; yeniden deneme key olmadan görülebilir.
+
+**Alternatif:** Kelimelerden kural çıkaran küçük bir ayrıştırıcı. Daha çok brief'i karşılardı, ama yanlış anladığı brief'i doğruymuş gibi gösterirdi.
+
+**Bedel:** Key olmadan serbest brief denenemez.
+
 ### İndirim oranı
 
-Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten ve üretilen her metinden LLM kullanmadan çıkarır.
+Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten ve üretilen her metinden LLM kullanmadan çıkarır. Aralığın iki ucu da orandır: `%30-50`, `30-50%` ve `%30 ile 50 arası` hem 30 hem 50 sayılır. İkinci sayıdan sonra para birimi, süre veya tarih geliyorsa (`%30 - 100 TL üzeri`) o sayı oran değildir.
 
 - Mesajda brief'te olmayan bir oran varsa çıktı geçersizdir ve yukarıdaki kuralla yeniden denenir.
 - Brief'teki oran mesajda hiç yoksa uyarı gösterilir. Engellenmez, çünkü brief'teki her yüzde indirim olmayabilir.
@@ -294,7 +332,7 @@ Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten 
 
 **Alternatif:** Oranı modele kontrol ettirmek. Hatayı yapan modelin kendi hatasını yakalamasına güvenmek olurdu.
 
-**Bedel:** Yalnızca yüzde kontrol edilir. Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz.
+**Bedel:** Yalnızca yüzde kontrol edilir. Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. "Yarı fiyatına" gibi rakamsız indirim ifadeleri de yakalanmaz.
 
 ### Prompt injection
 
@@ -303,7 +341,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 1. **Girdi:** Brief'in uzunluğu sınırlıdır. Talimatlardan ayrı, veri olarak gönderilir. Bu katman tek başına güvenilir değildir.
 2. **Yetki:** Modelin aracı, veritabanı erişimi ve gizli bilgisi yoktur. Kullanıcı verisi modele gönderilmez, isim `{{first_name}}` olarak kalır.
 3. **Segment:** İzinli alan listesi ve parametreli SQL (karar 11). Kanal iznini her zaman backend uygular.
-4. **İçerik:** Bilinmeyen değişken veya brief'te olmayan bağlantı içeren çıktı reddedilir. Email düz metindir, arayüz metni HTML olarak işlemez.
+4. **İçerik:** Bilinmeyen değişken veya brief'te olmayan bağlantı içeren çıktı reddedilir. Bağlantılar karşılaştırılırken yalnızca alan adında büyük-küçük harf farkı yok sayılır; `bit.ly/Ab3X` ile `bit.ly/ab3x` farklı yerlere gidebilir. `https://` olmadan yazılan adresler yaygın uzantılardan (`.com`, `.ly` gibi) tanınır; listede olmayan bir uzantı yakalanmaz. Email düz metindir, arayüz metni HTML olarak işlemez.
 5. **İnsan:** Segment okunur cümleyle ve kişi sayısıyla gösterilir. Bütün kullanıcıları seçen kural ayrıca uyarı verir. Onay görülen versiyona bağlıdır (karar 9).
 
 **Garanti edilen:** Model SQL çalıştıramaz, izinleri aşamaz, kullanıcı verisi göremez ve onaysız gönderim yapamaz.
@@ -313,14 +351,20 @@ Brief güvenilmeyen girdidir. Katmanlar:
 - Şemaya uyan ama yanlış bir segment veya uygunsuz bir metin üretilmesi. Yalnızca insan onayı yakalar.
 - Desteklenmeyen koşulun bildirilmesi. Bunu model bildirir; sessizce atlarsa backend bilemez. Bu yüzden kural brief'in yanında gösterilir ve eval'de böyle brief'ler bulunur.
 
-### 6. adımda netleşecek
+### Claude dokümanından bulgular
 
-Güncel Claude dokümanına bakılmadan kesinleştirilmeyenler:
+24 Aralık 2026'da okundu. Gerçek istemci henüz yazılmadı, bu bulgulara göre yazılacak.
 
-- Yapılandırılmış JSON için kullanılacak API özelliği ve stream ile birlikte nasıl çalıştığı
-- Şemanın neleri API tarafında zorlayabildiği, neyin yalnızca backend'de kontrol edileceği
-- Token sınırına takılma ve modelin reddetmesi durumlarının yanıtta nasıl göründüğü
-- Zaman aşımı değerleri ve SDK'nın kendi retry davranışının kapatılması
+| Konu | Bulgu | Sonuç |
+|---|---|---|
+| [Yapılandırılmış JSON](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | `output_config.format` ile şema verilir ve stream ile çalışır | İçerik tek JSON olarak stream edilir |
+| [Şema sınırları](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules) | Alanlar ve tipler zorlanır. Metin uzunluğu zorlanmaz, `minimum` ve `maximum` 400 döner | Uzunluk, gün ve tutar sınırlarını yalnızca backend denetler |
+| [Yarım stream](https://platform.claude.com/docs/en/build-with-claude/streaming#error-recovery-best-practices) | Yarım JSON'a devam edilmez, istek yeniden gönderilir | Taslak silinip baştan denenir |
+| [Bitiş nedeni](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) | Token sınırı (`max_tokens`) ve ret (`refusal`) HTTP 200 ile gelir | Yalnızca `end_turn` ile biten yanıt kabul edilir |
+| [Hata tipleri](https://platform.claude.com/docs/en/api/errors) | Aylık harcama sınırı da 429 döner, `enforced_spend_limit_reached` koduyla ayrılır. Stream içindeki hatada HTTP kodu 200 görünür | Kalıcı hata yalnızca HTTP koduna bakılarak belirlenmez; hata koduna ve tipine de bakılır |
+| [SDK retry](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#retries) | Varsayılan 2 yeniden deneme yapar, stream içindeki hatayı denemez | SDK retry'ı kapatılır, denemeyi ve beklemeyi tek yerden biz yönetiriz |
+| [SDK süreleri](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#timeouts) | Stream'in toplam süresine sınır koymaz | Deneme başına segment için 30, içerik için 60 saniye. Tahmindir, gerçek çağrıyla ölçülecek |
+| [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide) | Düşünme varsayılan açıktır ve token sınırına dahildir | Token sınırı ve `effort` gerçek istemciyle birlikte seçilecek |
 
 ## 15. Seed verisi ve tarihler
 
