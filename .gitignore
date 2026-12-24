@@ -1,0 +1,10 @@
+# Case metni şirkete ait, repoya girmez
+case.md
+
+# Gizli anahtarlar; yalnızca örnek dosya commit edilir
+.env
+.env.*
+!.env.example
+
+# Maskelenmemiş ham oturum kayıtları; maskelenmiş kopyalar ai-sessions/ altına konur
+ai-sessions/raw/
