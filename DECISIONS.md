@@ -168,6 +168,21 @@ Her alandan önce bayt uzunluğu 8 bayt (big-endian) olarak yazılır. Yoksa `ab
 
 **Neden:** Yalnızca eski sayıyı göstermek güncel olmayan bir kitleyi doğruymuş gibi sunardı; yalnızca yenisini göstermek değişikliği saklardı.
 
+### Düzenleme ve yenileme
+
+`POST /api/campaigns/{id}/versions` metni ve açık kanalları alır, her seferinde yeni bir versiyon yazar. Aynı metin ve kanallar gönderilirse yalnızca kitle güncel ana göre yeniden hesaplanır; önizleme böyle yenilenir. Brief, segment kuralı ve segment uyarıları önceki versiyondan kopyalanır, istekte gelirse 400 döner. Brief veya kitle değişecekse yeni kampanya üretilir.
+
+- **Eşzamanlı düzenleme:** İstek, üzerinde çalıştığı versiyonu `base_version_id` ile bildirir. Kampanya satırı kilitlenir, son versiyon ondan sonra ayrı bir sorguyla okunur. Tek sorguda okunsaydı kilit beklenirken eklenen versiyon görülmezdi. Son versiyon değilse 409 `stale_version` döner.
+- **Onaylanmış kampanya** düzenlenemez, 409 `already_approved` döner.
+- **Kapatılan kanal** istekte `null` yazılır, metni saklanır. Yazılmayan alan 400 döner; unutulan bir alan kanalı sessizce kapatmamalıdır. Yeniden açılan kanalın metni istekte gelir ve denetlenir.
+- **Geçersiz metin** (boş, bilinmeyen değişken gibi) kaydedilmez; 422 cevabında her alanın sorunu ayrı yazar. **Sınırı aşan metin** kaydedilir ama onayı engeller. Kaç kişide aştığı kitleye bağlıdır ve pazarlamacı bunu önizlemede görür.
+- **Brief'te olmayan oran veya bağlantı** yalnızca uyarıdır. Modelin çıktısında aynı durum hatadır: model uydurmuş olabilir, pazarlamacı ise bilerek yazmıştır.
+- Sayı, özet ve cevaptaki önizleme aynı alıcı listesinden hesaplanır.
+
+**Alternatif:** Ayrı bir yenileme endpoint'i. Aynı kilit ve kayıt kodunu ikinci kez isterdi.
+
+**Bedel:** Her yenileme bir satır ekler. İki kişi aynı anda düzenlerse geç kalanın değişikliği birleştirilmez, yeniden yapması gerekir.
+
 ### Aynı veri görüntüsü ve eşzamanlı onaylar
 
 Tek READ COMMITTED transaction:

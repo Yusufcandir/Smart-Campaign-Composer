@@ -41,20 +41,22 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		{"kendi sayfamız", "POST", "/api/generate", map[string]string{"Sec-Fetch-Site": "same-origin"}, 200},
 		{"curl", "POST", "/api/generate", nil, 200},
 		{"başka siteden health check", "GET", "/healthz", map[string]string{"Sec-Fetch-Site": "cross-site"}, 200},
+		{"başka siteden düzenleme", "POST", "/api/campaigns/1/versions", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
+		{"düzenleme", "POST", "/api/campaigns/1/versions", nil, 200},
 		{"kampanya okuma", "GET", "/api/campaigns/1", nil, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
 			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
-				func(http.ResponseWriter, *http.Request) {})
+				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {
 				req.Header.Set(name, value)
 			}
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != tt.status || generated != (tt.method == "POST" && tt.status == 200) {
+			if rec.Code != tt.status || generated != (tt.path == "/api/generate" && tt.status == 200) {
 				t.Errorf("durum = %d, üretim başladı = %t", rec.Code, generated)
 			}
 		})

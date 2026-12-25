@@ -115,9 +115,7 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 		return err
 	}
 
-	// PostgreSQL mikrosaniye saklar. Daha hassas bir an kayıttan sonra değişir ve pencerenin
-	// sınırındaki kişi önizlemede kitleden çıkabilirdi.
-	asOf := time.Now().Truncate(time.Microsecond)
+	asOf := campaign.Now()
 	recipients, err := g.Audience(ctx, rule, asOf)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)

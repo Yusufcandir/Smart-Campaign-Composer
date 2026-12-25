@@ -44,24 +44,45 @@ type version struct {
 	recipients      int
 }
 
-// Create kampanyayı ve ilk versiyonunu tek ifadeyle yazar; ikisi birden kaydedilir veya hiçbiri.
+// querier hem *pgxpool.Pool hem pgx.Tx olabilir.
+type querier interface {
+	segment.Querier
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Now "son N gün" penceresinin sayılacağı andır. PostgreSQL mikrosaniye saklar; daha hassas bir an
+// kayıttan sonra değişir ve pencerenin sınırındaki kişi önizlemede kitleden çıkabilirdi.
+func Now() time.Time { return time.Now().Truncate(time.Microsecond) }
+
+// Create kampanyayı ve ilk versiyonunu tek transaction'da yazar.
 func Create(ctx context.Context, pool *pgxpool.Pool, d Draft) (campaignID, versionID int64, err error) {
-	v := version{smsEnabled: true, sms: d.SMS, emailEnabled: true, emailSubject: d.EmailSubject, emailBody: d.EmailBody}
-	err = pool.QueryRow(ctx, `
-		WITH c AS (INSERT INTO campaigns (brief) VALUES ($1) RETURNING id, brief)
+	v := &version{no: 1, brief: d.Brief, rule: d.Rule, segmentWarnings: d.SegmentWarnings, asOf: d.AsOf,
+		smsEnabled: true, sms: d.SMS, emailEnabled: true, emailSubject: d.EmailSubject, emailBody: d.EmailBody}
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO campaigns (brief) VALUES ($1) RETURNING id`, d.Brief).Scan(&v.campaignID)
+		if err != nil {
+			return err
+		}
+		return v.insert(ctx, tx, d.Recipients)
+	})
+	return v.campaignID, v.id, err
+}
+
+// insert versiyonu yazar. Sayı ve özet recipients'tan hesaplanır.
+func (v *version) insert(ctx context.Context, db querier, recipients []segment.Recipient) error {
+	v.hash, v.recipients = digest(v.outgoing(recipients)), len(v.reachable(recipients))
+	return db.QueryRow(ctx, `
 		INSERT INTO campaign_versions (campaign_id, version_no, brief, segment, segment_warnings,
 			sms_enabled, sms_body, email_enabled, email_subject, email_body, as_of, audience_hash, recipient_count)
-		SELECT id, 1, brief, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 FROM c
-		RETURNING campaign_id, id`,
-		d.Brief, d.Rule, d.SegmentWarnings, v.smsEnabled, v.sms, v.emailEnabled, v.emailSubject, v.emailBody,
-		d.AsOf, digest(v.outgoing(d.Recipients)), len(v.reachable(d.Recipients))).Scan(&campaignID, &versionID)
-	return campaignID, versionID, err
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		v.campaignID, v.no, v.brief, v.rule, v.segmentWarnings, v.smsEnabled, v.sms,
+		v.emailEnabled, v.emailSubject, v.emailBody, v.asOf, v.hash, v.recipients).Scan(&v.id)
 }
 
 // latest kampanyanın son versiyonunu okur. Kampanya yoksa hata pgx.ErrNoRows'tur.
-func latest(ctx context.Context, pool *pgxpool.Pool, campaignID int64) (*version, error) {
+func latest(ctx context.Context, db querier, campaignID int64) (*version, error) {
 	v := version{campaignID: campaignID}
-	err := pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT id, version_no, brief, segment, segment_warnings, sms_enabled, sms_body,
 			email_enabled, email_subject, email_body, as_of, audience_hash, recipient_count
 		FROM campaign_versions WHERE campaign_id = $1 ORDER BY version_no DESC LIMIT 1`, campaignID).

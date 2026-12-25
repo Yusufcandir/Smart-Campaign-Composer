@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor. Metin düzenleme, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -78,7 +78,7 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | `POST /api/generate`, `GET /api/campaigns/{id}` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
@@ -127,11 +127,37 @@ curl http://localhost:8080/api/campaigns/1
 | `version` | Kaydedilen metinler, kitlenin hesaplandığı an ve o andaki kişi sayısı |
 | `preview.recipients`, `messages`, `sms`, `email` | **Bugünkü** kitlede kişi ve mesaj sayısı, en uzun metin, sınırı aşan kişi, yedek hitap görecek kişi, SMS parça sayısı |
 | `preview.examples` | Her kanal için ilk alıcının metni, en uzun metin ve varsa yedek hitaplı metin |
-| `preview.current` | `false` ise kitle kayıttan sonra değişmiştir |
+| `preview.current` | `false` ise kitle kayıttan sonra değişmiştir, önizleme yenilenmelidir |
 | `preview.warnings` | Dikkat edilmesi gerekenler |
 | `preview.blockers`, `approvable` | Kampanyanın onaylanmasına engel olan durumlar; yoksa `approvable` `true` olur. Onayın kendisi henüz yok |
 
 Kampanya yoksa 404 döner. Telefon ve email adresleri cevapta bulunmaz, örnek metinlerde isim geçer.
+
+### Düzenleme ve yenileme
+
+Metin veya kanal değişikliği yeni bir versiyon oluşturur. `base_version_id`, önizlemedeki `version.id` değeridir:
+
+```sh
+curl http://localhost:8080/api/campaigns/1/versions \
+  -d '{"base_version_id": 1, "sms": {"body": "Merhaba {{first_name}}, sepetinde %30 indirim var!"}, "email": null}'
+```
+
+- `null` kanalı kapatır, metni saklanır. Açık email için `{"subject": "...", "body": "..."}` yazılır. İki alan da istekte bulunmalıdır.
+- Kitle değiştiyse aynı metin ve kanallar yeniden gönderilir; yeni versiyon güncel kitleyle hesaplanır.
+- Brief ve kitle değiştirilemez, bunun için yeni kampanya üretilir.
+
+Başarılı istek 201 ile yeni versiyonu ve önizlemesini döner, cevap `GET` ile aynı biçimdedir. Hatalar `{"code": "...", "message": "..."}` biçimindedir:
+
+| Durum | `code` | Neden |
+|---|---|---|
+| 400 | `bad_request` | JSON bozuk, alan eksik veya bilinmeyen alan var |
+| 404 | `not_found` | Kampanya yok |
+| 409 | `stale_version` | Daha yeni bir versiyon var |
+| 409 | `already_approved` | Kampanya onaylanmış. Onaylama henüz olmadığı için bugün görülmez |
+| 413 | `too_large` | İstek 64 KB'tan büyük |
+| 422 | `invalid_content` | Metin geçersiz veya iki kanal da kapalı. `fields` hangi alanda ne sorun olduğunu yazar |
+
+Karakter sınırını aşan metin kaydedilir ama `preview.blockers` içinde engel olarak görünür. Brief'te olmayan oran ve bağlantı yalnızca uyarı verir.
 
 ### Mock provider
 

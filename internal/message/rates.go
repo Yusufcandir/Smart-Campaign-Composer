@@ -78,14 +78,26 @@ func Rates(text string) []string {
 	return found
 }
 
-// MissingRates brief'te olup metinde geçmeyen her oran için bir uyarı döner. Brief'teki her
-// yüzde indirim olmayabilir, bu yüzden hata değildir. where uyarıdaki yerdir: "SMS metninde".
-func MissingRates(brief, where, text string) []string {
+// Differences brief ile metin arasındaki oran ve bağlantı farklarını uyarı olarak döner. Brief'teki
+// her yüzde indirim olmayabilir, pazarlamacı da metne yenisini ekleyebilir; bu yüzden hata değildir.
+// where uyarıdaki yerdir: "SMS metninde".
+func Differences(brief, where, text string) []string {
 	var warnings []string
-	found := Rates(text)
-	for _, rate := range Rates(brief) {
+	allowed, found := Rates(brief), Rates(text)
+	for _, rate := range allowed {
 		if !slices.Contains(found, rate) {
 			warnings = append(warnings, "Brief'teki %"+rate+" oranı "+where+" yok.")
+		}
+	}
+	for _, rate := range found {
+		if !slices.Contains(allowed, rate) {
+			warnings = append(warnings, "Brief'te olmayan %"+rate+" oranı "+where+" var.")
+		}
+	}
+	links := Links(brief)
+	for _, link := range Links(text) {
+		if !slices.Contains(links, link) {
+			warnings = append(warnings, "Brief'te olmayan bağlantı "+where+" var: "+link)
 		}
 	}
 	return warnings

@@ -52,8 +52,8 @@ func parseContent(brief, output string) (*contentEvent, error) {
 		return nil, &invalidError{problem: strings.Join(problems, ". ")}
 	}
 
-	c.Warnings = append(c.Warnings, message.MissingRates(brief, "SMS metninde", c.SMS)...)
-	c.Warnings = append(c.Warnings, message.MissingRates(brief, "email'de", email)...)
+	c.Warnings = append(c.Warnings, message.Differences(brief, "SMS metninde", c.SMS)...)
+	c.Warnings = append(c.Warnings, message.Differences(brief, "email'de", email)...)
 	return c, nil
 }
 
