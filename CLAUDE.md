@@ -17,7 +17,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
 - `internal/segment`: LLM'in kitle kuralını doğrulama, okunur cümle ve alıcı sorgusu. Sorgu metni sabittir, içine değer eklenmez
-- `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email konusu sınırları
+- `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email konusu sınırları, metindeki oran ve bağlantıları bulma
 - `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi ve `POST /api/generate` olay akışı
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
