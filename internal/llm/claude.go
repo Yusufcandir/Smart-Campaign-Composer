@@ -24,7 +24,7 @@ const DefaultModel = string(anthropic.ModelClaudeHaiku5_5)
 
 // Düşünme de bu sınırlara dahildir.
 const (
-	segmentMaxTokens = 4096
+	segmentMaxTokens = 8192
 	contentMaxTokens = 8192
 )
 
@@ -80,21 +80,21 @@ type limit struct {
 }
 
 func (c *Claude) Segment(ctx context.Context, req Request) (string, error) {
-	return c.call(ctx, "segment", segmentMaxTokens, segmentPrompt, segmentSchema,
+	return c.call(ctx, "segment", anthropic.OutputConfigEffortHigh, segmentMaxTokens, segmentPrompt, segmentSchema,
 		input{Brief: req.Brief, Previous: req.Previous, Problem: req.Problem}, func(string) {})
 }
 
 func (c *Claude) Content(ctx context.Context, req Request, onChunk func(string)) (string, error) {
 	toLimit := func(l message.Limit) limit { return limit{l.Max, l.Name} }
-	return c.call(ctx, "content", contentMaxTokens, contentPrompt, contentSchema,
+	return c.call(ctx, "content", anthropic.OutputConfigEffortMedium, contentMaxTokens, contentPrompt, contentSchema,
 		input{Brief: req.Brief, Previous: req.Previous, Problem: req.Problem,
 			Limits: &limits{toLimit(req.SMS), toLimit(req.EmailSubject)}}, onChunk)
 }
 
 // call tek istek atar, metni parça parça onChunk'a verir ve çağrıyı loglar. Logda brief,
 // çıktı ve API'nin hata metni yoktur; hata metni isteğin bir parçasını içerebilir.
-func (c *Claude) call(ctx context.Context, name string, maxTokens int64, system string,
-	schema map[string]any, in input, onChunk func(string)) (string, error) {
+func (c *Claude) call(ctx context.Context, name string, effort anthropic.OutputConfigEffort, maxTokens int64,
+	system string, schema map[string]any, in input, onChunk func(string)) (string, error) {
 	var user bytes.Buffer
 	enc := json.NewEncoder(&user)
 	enc.SetEscapeHTML(false) // yoksa brief'teki bağlantının & işareti \u0026 olurdu
@@ -110,7 +110,7 @@ func (c *Claude) call(ctx context.Context, name string, maxTokens int64, system 
 		System:    []anthropic.TextBlockParam{{Text: system}},
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user.String()))},
 		OutputConfig: anthropic.OutputConfigParam{
-			Effort: anthropic.OutputConfigEffortMedium,
+			Effort: effort,
 			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
 	}, option.WithResponseInto(&res))

@@ -301,8 +301,8 @@ Brief 1-2.000 karakter olmalıdır, değilse stream başlamadan 400 döner. 2.00
 | Ayar | Değer | Neden |
 |---|---|---|
 | Düşünme | Varsayılan (açık) | Koşulları ayırmak çok adımlı bir iş; [kapatmak böyle işlerde kaliteyi düşürür](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off) |
-| `effort` | İki çağrıda da `medium` | [Önerilen başlangıç](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking). `low` daha ucuz olabilir, ama atlanan bir koşul mesajı yanlış kişilere götürür |
-| `max_tokens` | Segment 4.096, içerik 8.192 | Düşünme bu sınıra dahildir. Sınır, tek çağrının en yüksek maliyetini de belirler |
+| `effort` | Segment `high`, içerik `medium` | `medium` [önerilen başlangıç](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking); segmentte neden yükseldiği aşağıda |
+| `max_tokens` | İki çağrıda da 8.192 | Düşünme bu sınıra dahildir. Sınır, tek çağrının en yüksek maliyetini de belirler |
 
 Prompt'lar ve şemalar `internal/llm/prompts` altındadır. Şemada iki tercih vardır:
 
@@ -310,6 +310,25 @@ Prompt'lar ve şemalar `internal/llm/prompts` altındadır. Şemada iki tercih v
 - **Alan sırası korunur.** Model alanları şemadaki sırayla yazar; `unsupported` kuraldan, SMS email'den önce gelir.
 
 **Alternatif:** API'yi SDK olmadan çağırmak. Dolaylı bağımlılıkları azaltırdı, ama stream ayrıştırma ve hata tipleri elle yazılırdı.
+
+### Segment çağrısında `effort` neden `high`
+
+İki çağrı da `medium` ile başladı. 25 Aralık 2026'daki ikinci gerçek denemede case'in örnek brief'i 10 denemenin 5'inde "Bu istekler desteklenmiyor: gönder" hatasıyla engellendi. Model, zaman ifadesi olmayan "gönder" fiilini desteklenmeyen istek saymıştı.
+
+Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-339 idi. Örnek küçüktür ve neden kesin değildir: aynı denemede başka brief'lerde düşünmeden doğru sonuçlanan 4 çağrı da vardı.
+
+İki şey değişti:
+
+- **Prompt:** `send_time` yalnızca gün, saat, tarih veya sıklık gibi bir zaman ifadesi varsa yazılır. "Gönder", "duyur" gibi fiiller tek başına istek sayılmaz.
+- **`effort`:** [Dokümana göre](https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive) `medium` düşünmeyi atlayabilir, `high` daha sık düşünür ama garanti etmez. İçerik çağrısında böyle bir hata görülmediği için o `medium` kaldı.
+
+**Alternatif:** "gönder" kelimesini backend'de metin eşleştirerek ayıklamak. Türkçe zaman ifadelerini böyle ayırmak güvenilir olmaz, gerçek bir gönderim zamanı da atılabilirdi.
+
+**Bedel:**
+
+- Segment çağrısı daha çok token harcayabilir ve daha uzun sürebilir; pazarlamacı kitleyi daha geç görür. Ne kadar olduğu henüz ölçülmedi.
+- Düşünme token sınırına dahil olduğu için sınır 4.096'dan 8.192'ye çıktı. Tek çağrının en yüksek çıktı maliyeti de iki katına, yaklaşık 0,004 dolara çıktı.
+- Segmentin süre sınırı 30 saniyede kaldı. Denemedeki hızla (saniyede yaklaşık 150-200 token) 8.192 token bu süreye sığmaz; çok uzun düşünen bir çağrı token sınırından önce süreye takılır ve bir kez daha denenir.
 
 ### Kitle dışındaki istekler
 
@@ -441,7 +460,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 
 ### Claude dokümanından bulgular
 
-24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı. 25 Aralık'taki ilk gerçek denemede API şemaları kabul etti; `unsupported` biçimi ve prompt'lar bundan sonra değişti, yeni halleri henüz gerçek API ile denenmedi.
+24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı. 25 Aralık'taki iki gerçek denemede API şemaları kabul etti. Segment prompt'u, `effort` ve token sınırı ikinci denemeden sonra değişti; yeni halleri henüz gerçek API ile denenmedi.
 
 | Konu | Bulgu | Sonuç |
 |---|---|---|

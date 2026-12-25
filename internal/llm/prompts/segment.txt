@@ -23,7 +23,9 @@ unsupported: Aşağıdaki ilk iki türden her isteği buraya yaz; kind isteğin 
 - Sıralama veya kişi sayısı: "en çok harcayan 100 kişi", "rastgele 500 kişi".
 - Farklı türde koşullar arasında "veya": "İstanbul'da olan veya 1000 TL harcayan".
 
-2. kind send_time: Mesajın ne zaman gönderileceği: "yarın sabah gönder", "cuma 10'da at", "her pazartesi gönder".
+2. kind send_time: Mesajın ne zaman gönderileceği: "yarın sabah gönder", "cuma 10'da at", "her pazartesi gönder". Yalnızca gün, saat, tarih veya sıklık gibi bir zaman ifadesi varsa yaz.
+"Gönder", "duyur", "hatırlat", "ilet" gibi fiiller tek başına istek değildir, unsupported'a hiçbir kind ile yazma:
+- "Sivas'takilere yeni mağazamızı duyur.": Zaman ifadesi yoktur, unsupported boş kalır.
 Kampanyanın kendi tarihi gönderim zamanı değildir, onu unsupported'a yazma. Ayrım, tarihin neyi anlattığıdır:
 - "Cuma başlayan indirimi duyur": cuma indirimin tarihidir, unsupported boş kalır.
 - "İndirimi cuma günü duyur": cuma gönderim zamanıdır, unsupported'a "cuma günü duyur" yaz.

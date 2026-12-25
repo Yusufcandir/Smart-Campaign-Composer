@@ -93,12 +93,13 @@ func TestClaudeRequest(t *testing.T) {
 
 	tests := []struct {
 		maxTokens int
+		effort    string
 		system    string
 		user      map[string]any
 		order     []string // şemadaki alan sırası
 	}{
-		{4096, segmentPrompt, map[string]any{"brief": brief}, []string{`"unsupported":{`, `"segment":{`, `"cities":{`, `"cart":{`, `"total_spend":{`}},
-		{8192, contentPrompt, map[string]any{"brief": brief, "previous_output": "eski çıktı", "problem": "çok uzun",
+		{8192, "high", segmentPrompt, map[string]any{"brief": brief}, []string{`"unsupported":{`, `"segment":{`, `"cities":{`, `"cart":{`, `"total_spend":{`}},
+		{8192, "medium", contentPrompt, map[string]any{"brief": brief, "previous_output": "eski çıktı", "problem": "çok uzun",
 			"limits": map[string]any{"sms": map[string]any{"max": 160., "name": 18.}, "email_subject": map[string]any{"max": 80., "name": 21.}}},
 			[]string{`"sms":{`, `"email_subject":{`, `"email_body":{`}},
 	}
@@ -122,7 +123,7 @@ func TestClaudeRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Model != "test-model" || !got.Stream || got.MaxTokens != tt.maxTokens ||
-			got.OutputConfig.Effort != "medium" || got.OutputConfig.Format.Type != "json_schema" {
+			got.OutputConfig.Effort != tt.effort || got.OutputConfig.Format.Type != "json_schema" {
 			t.Errorf("istek %d: %+v", i, got)
 		}
 		for _, name := range []string{"thinking", "temperature", "top_p", "top_k", "tools"} {
