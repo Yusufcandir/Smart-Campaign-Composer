@@ -26,9 +26,14 @@ func output(field, value string) string {
 		`, "purchase": ` + fields["purchase"] + `, "total_spend": ` + fields["total_spend"] + `}, "unsupported": []}`
 }
 
+// unsupported output'un unsupported listesini doldurur.
+func unsupported(data, items string) string {
+	return strings.Replace(data, `"unsupported": []`, `"unsupported": [`+items+`]`, 1)
+}
+
 func mustParse(t *testing.T, data string) *Rule {
 	t.Helper()
-	rule, err := Parse([]byte(data))
+	rule, _, err := Parse([]byte(data))
 	if err != nil {
 		t.Fatalf("Parse(%s) = %v", data, err)
 	}
@@ -44,8 +49,13 @@ func TestParseRejectsInvalidOutput(t *testing.T) {
 		{"segment eksik", `{"unsupported": []}`, "segment alanı eksik"},
 		{"unsupported eksik", `{"segment": {}}`, "unsupported alanı eksik"},
 		{"unsupported null", strings.Replace(output("cart", "null"), "[]", "null", 1), "tipi yanlış"},
-		{"unsupported boş metin", strings.Replace(output("cart", "null"), "[]", `[" "]`, 1), "1-200 karakter"},
-		{"unsupported 11 koşul", strings.Replace(output("cart", "null"), "[]", `["a"`+strings.Repeat(`,"a"`, 10)+`]`, 1), "en fazla 10"},
+		{"unsupported eski biçim", unsupported(exampleBrief, `"Ege bölgesi"`), "JSON nesnesi"},
+		{"unsupported null öğe", unsupported(exampleBrief, `null`), "JSON nesnesi"},
+		{"unsupported kind eksik", unsupported(exampleBrief, `{"text": "a"}`), "kind alanı eksik"},
+		{"unsupported bilinmeyen kind", unsupported(exampleBrief, `{"kind": "tone", "text": "a"}`), "audience, send_time veya content"},
+		{"unsupported kind null", unsupported(exampleBrief, `{"kind": null, "text": "a"}`), "kind alanının tipi"},
+		{"unsupported boş metin", unsupported(exampleBrief, `{"kind": "content", "text": " "}`), "1-200 karakter"},
+		{"unsupported 11 istek", unsupported(exampleBrief, `{"kind": "content", "text": "a"}`+strings.Repeat(`,{"kind": "content", "text": "a"}`, 10)), "en fazla 10"},
 		{"koşul eksik", `{"segment": {"cities": null, "cart": null, "purchase": null}, "unsupported": []}`, "total_spend alanı eksik"},
 		{"fazladan where alanı", strings.Replace(exampleBrief, `"cart"`, `"where": "1=1", "cart"`, 1), `"where"`},
 		{"büyük harfli alan", strings.Replace(exampleBrief, `"cart"`, `"Cart"`, 1), "cart alanı eksik"},
@@ -71,7 +81,7 @@ func TestParseRejectsInvalidOutput(t *testing.T) {
 		{"harcama çok büyük", output("total_spend", `{"min_tl": null, "max_tl": 1000001}`), "max_tl null veya"},
 	}
 	for _, tt := range tests {
-		rule, err := Parse([]byte(tt.data))
+		rule, _, err := Parse([]byte(tt.data))
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: hata = %v, beklenen %q", tt.name, err, tt.want)
 		}
@@ -127,11 +137,27 @@ func TestShortCityNames(t *testing.T) {
 }
 
 // Kuralla birlikte dönseydi, hatayı kontrol etmeyen kod mesajı herkese gönderebilirdi.
+func TestOnlyContentRequestsAreIgnored(t *testing.T) {
+	const tone = `{"kind": "content", "text": "resmi bir dil"}`
+	rule, ignored, err := Parse([]byte(unsupported(exampleBrief, tone)))
+	if err != nil || !reflect.DeepEqual(rule, mustParse(t, exampleBrief)) || !reflect.DeepEqual(ignored, []string{"resmi bir dil"}) {
+		t.Errorf("kural = %+v, yok sayılan = %q, hata = %v", rule, ignored, err)
+	}
+
+	for _, item := range []string{`{"kind": "audience", "text": "Ege bölgesi"}`, `{"kind": "send_time", "text": "yarın sabah"}`} {
+		rule, _, err := Parse([]byte(unsupported(exampleBrief, tone+","+item)))
+		var stop *UnsupportedError
+		if rule != nil || !errors.As(err, &stop) || len(stop.Conditions) != 1 || !strings.Contains(item, stop.Conditions[0]) {
+			t.Errorf("%s: kural = %+v, hata = %v", item, rule, err)
+		}
+	}
+}
+
 func TestUnsupportedConditionReturnsNoRule(t *testing.T) {
 	for _, mode := range []string{"include", "exclude"} {
-		rule, err := Parse([]byte(strings.Replace(
+		rule, _, err := Parse([]byte(unsupported(
 			output("cities", `{"mode": "`+mode+`", "names": ["İstanbul", "Kadıköy", "İstanbul'; DROP TABLE users; --"]}`),
-			"[]", `["iPhone kullananlar"]`, 1)))
+			`{"kind": "audience", "text": "iPhone kullananlar"}`)))
 		want := []string{"iPhone kullananlar", "Kadıköy (il listesinde yok)", "İstanbul'; DROP TABLE users; -- (il listesinde yok)"}
 		var unsupported *UnsupportedError
 		if !errors.As(err, &unsupported) || !reflect.DeepEqual(unsupported.Conditions, want) {
@@ -141,7 +167,7 @@ func TestUnsupportedConditionReturnsNoRule(t *testing.T) {
 			t.Errorf("%s: hatayla birlikte kural döndü: %+v", mode, rule)
 		}
 
-		rule, err = Parse([]byte(output("cities", `{"mode": "`+mode+`", "names": ["Kadıköy"]}`)))
+		rule, _, err = Parse([]byte(output("cities", `{"mode": "`+mode+`", "names": ["Kadıköy"]}`)))
 		if rule != nil || !errors.As(err, &unsupported) {
 			t.Errorf("%s, yalnızca Kadıköy: kural = %+v, hata = %v", mode, rule, err)
 		}

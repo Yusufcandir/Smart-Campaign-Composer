@@ -64,36 +64,46 @@ func (e *UnsupportedError) Error() string {
 		"sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."
 }
 
-// Parse LLM çıktısını doğrular. Hata varsa kural her zaman nil'dir; boş bir Rule
-// "bütün kullanıcılar" demek olduğu için hatayla birlikte dönmez. *UnsupportedError
-// dışındaki hatalar çıktının geçersiz olduğunu anlatır ve modele geri verilebilir.
-func Parse(data []byte) (*Rule, error) {
+// Parse LLM çıktısını doğrular. ignored modelin kitleyle ilgisiz saydığı isteklerdir;
+// üretimi durdurmaz ama model yanılmış olabileceği için pazarlamacıya gösterilir.
+//
+// Hata varsa kural her zaman nil'dir; boş bir Rule "bütün kullanıcılar" demek olduğu
+// için hatayla birlikte dönmez. *UnsupportedError dışındaki hatalar çıktının geçersiz
+// olduğunu anlatır ve modele geri verilebilir.
+func Parse(data []byte) (_ *Rule, ignored []string, _ error) {
 	top, err := object(data, "çıktı", "segment", "unsupported")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	unsupported, err := value[[]string](top, "unsupported")
+	items, err := value[[]json.RawMessage](top, "unsupported")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(unsupported) > maxUnsupported {
-		return nil, fmt.Errorf("unsupported en fazla %d istek içerebilir", maxUnsupported)
+	if len(items) > maxUnsupported {
+		return nil, nil, fmt.Errorf("unsupported en fazla %d istek içerebilir", maxUnsupported)
 	}
-	for _, text := range unsupported {
-		if err := checkText("unsupported", text); err != nil {
-			return nil, err
+	unsupported, ignored := []string{}, []string{}
+	for _, item := range items {
+		kind, text, err := parseUnsupported(item)
+		if err != nil {
+			return nil, nil, err
+		}
+		if kind == "content" {
+			ignored = append(ignored, text)
+		} else {
+			unsupported = append(unsupported, text)
 		}
 	}
 
 	fields, err := object(top["segment"], "segment", "cities", "cart", "purchase", "total_spend")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var rule Rule
 	if !isNull(fields["cities"]) {
 		var unknown []string
 		if rule.Cities, unknown, err = parseCities(fields["cities"]); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// Bilinmeyen şehir modele geri sorulmaz: model "Kadıköy"ü "İstanbul" yapıp
 		// kitleyi sessizce büyütebilir.
@@ -104,26 +114,26 @@ func Parse(data []byte) (*Rule, error) {
 	if !isNull(fields["cart"]) {
 		cart := &Cart{}
 		if cart.Added, cart.Days, err = parseActivity(fields["cart"], "cart", "added"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		rule.Cart = cart
 	}
 	if !isNull(fields["purchase"]) {
 		purchase := &Purchase{}
 		if purchase.Made, purchase.Days, err = parseActivity(fields["purchase"], "purchase", "made"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		rule.Purchase = purchase
 	}
 	if !isNull(fields["total_spend"]) {
 		if rule.TotalSpend, err = parseSpend(fields["total_spend"]); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if len(unsupported) > 0 {
-		return nil, &UnsupportedError{unsupported}
+		return nil, nil, &UnsupportedError{unsupported}
 	}
-	return &rule, nil
+	return &rule, ignored, nil
 }
 
 // check koşulu olup içi boş kalan kuralı reddeder. SQL'de boş koşul "koşul yok" demektir,
@@ -140,6 +150,23 @@ func (r *Rule) check() error {
 		return errors.New("harcama koşulu var ama sınırı yok")
 	}
 	return nil
+}
+
+func parseUnsupported(data json.RawMessage) (kind, text string, err error) {
+	fields, err := object(data, "unsupported öğesi", "kind", "text")
+	if err != nil {
+		return "", "", err
+	}
+	if kind, err = value[string](fields, "kind"); err != nil {
+		return "", "", err
+	}
+	if kind != "audience" && kind != "send_time" && kind != "content" {
+		return "", "", errors.New("unsupported içindeki kind audience, send_time veya content olmalı")
+	}
+	if text, err = value[string](fields, "text"); err != nil {
+		return "", "", err
+	}
+	return kind, text, checkText("unsupported", text)
 }
 
 func parseCities(data json.RawMessage) (cities *Cities, unknown []string, err error) {

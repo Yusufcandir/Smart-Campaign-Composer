@@ -174,7 +174,7 @@ Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınır
 
 - Claude yalnızca izinli alanlardan JSON üretir: şehir listesi (dahil veya hariç), son N günde ya da bugüne kadar sepete ekleme ve alışveriş, toplam harcama. Koşullar "ve" ile bağlanır.
 - Backend alanları, tipleri ve sınırları doğrular. Eksik alan da hatadır: model `days` alanını unutursa "son 30 gün" sessizce "hiç" anlamına gelmemelidir.
-- Desteklenmeyen istek sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye veya yanlış zamanda giderdi. Buraya kitle koşulları ve gönderim zamanı girer (karar 14); indirim oranı, ton, uzunluk ve kanal girmez.
+- Desteklenmeyen istek sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye veya yanlış zamanda giderdi. Her istek türüyle bildirilir: `audience` (kitle) ve `send_time` (gönderim zamanı) üretimi durdurur, `content` (metnin kendisi) yalnızca uyarı gösterir (karar 14).
 - Hata varsa kural hiç dönmez. Boş bir kural "bütün kullanıcılar" demek olduğundan, hatayı kontrol etmeyi unutan kod mesajı herkese gönderebilirdi. Desteklenmeyen koşul ayrı bir hata tipidir. Sorgu da içi boş koşulu "koşul yok" saymak yerine reddeder.
 - "Son 30 günde sepete ekleyip alışveriş yapmayan" ifadesinde 30 gün iki koşulu da kapsar. Arayüz bu yorumu açıkça gösterir.
 - Okunur cümle LLM'e yazdırılmaz, doğrulanmış kuraldan üretilir. Böylece çalışan sorguyla aynı şeyi söyler.
@@ -324,6 +324,36 @@ Prompt'lar ve şemalar `internal/llm/prompts` altındadır. Şemada iki tercih v
 
 **Bedel:** Bu ayrımları model yapar, backend denetleyemez.
 
+### Desteklenmeyen isteğin türü
+
+`unsupported` listesindeki her öğe `{"kind", "text"}` biçimindedir:
+
+| `kind` | Davranış |
+|---|---|
+| `audience`, `send_time` | Üretim durur, nedeni gösterilir |
+| `content` | Üretim sürer, istek `segment` olayında uyarı olarak gösterilir |
+| Başka bir değer | Çıktı geçersizdir, bir kez daha denenir |
+
+**Neden:** Liste önce düz metinlerden oluşuyordu ve içindeki her şey üretimi durduruyordu. 25 Aralık 2026'daki ilk gerçek denemede (10 brief) model, prompt yasakladığı halde "Samimi ama kısa olsun" cümlesini listeye yazdı ve case'in örnek brief'i engellendi. Doğru davranış artık yalnızca prompt'a bağlı değil, neyin durduracağına backend türe bakarak karar verir.
+
+`content` sessizce atılmaz. Model bir kitle koşulunu yanlışlıkla `content` sayarsa pazarlamacı bunu uyarıda görür. İl listesinde olmayan şehri backend ekler ve bu her zaman durdurur.
+
+**Alternatif:** Yalnızca prompt'u sıkılaştırmak. Kod değişmezdi, ama model kurala yine uymazsa aynı brief yine engellenirdi.
+
+**Bedel:**
+
+- Türü model seçer. Yanlış `content` durdurmaz, yalnızca uyarır; yanlış `audience` ise geçerli bir brief'i yine engeller.
+- Prompt; ton, uzunluk ve kanal gibi bilinen metin isteklerinin listeye yazılmamasını ister, yoksa neredeyse her brief uyarı alırdı. Model bir kitle koşulunu böyle bir istek sanıp hiç yazmazsa uyarı da çıkmaz.
+
+### Hitap ve kitle bilgisi
+
+İlk denemede iki içerik hatası da görüldü ve prompt'a kural eklendi:
+
+- SMS "kaçırma", email "kaçırmamanız" yazdı. Üç metin aynı hitabı kullanır, brief belirtmiyorsa "siz".
+- "İzmir'deki kullanıcılara" diyen brief'e "Yeni sezon İzmir'de başladı" yazdı. Kitle bilgisinden kampanyanın yeri veya koşulu çıkarılmaz.
+
+**Bedel:** Backend ikisini de denetlemez, yalnızca insan onayı yakalar.
+
 ### Hatalı veya eksik çıktı
 
 | Durum | Davranış |
@@ -411,7 +441,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 
 ### Claude dokümanından bulgular
 
-24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı, ama gerçek API'ye karşı henüz denenmedi.
+24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı. 25 Aralık'taki ilk gerçek denemede API şemaları kabul etti; `unsupported` biçimi ve prompt'lar bundan sonra değişti, yeni halleri henüz gerçek API ile denenmedi.
 
 | Konu | Bulgu | Sonuç |
 |---|---|---|

@@ -77,7 +77,7 @@ func TestKeyAndBriefDoNotLeak(t *testing.T) {
 		{"yoğunluk", echo(429, "rate_limit_error"), "60 saniye sonra", `"error":"busy"`, false},
 		{"sunucu hatası", echo(500, "api_error"), "yarıda kesildi", `"error":"other"`, false},
 		{"stream içinde hata", echo(200, "api_error"), "yarıda kesildi", `"error":"other"`, false},
-		{"desteklenmeyen istek", says(strings.Replace(validSegment, "[]", `["gizlikampanya"]`, 1)),
+		{"desteklenmeyen istek", says(strings.Replace(validSegment, "[]", `[{"kind": "send_time", "text": "gizlikampanya"}]`, 1)),
 			"Bu istekler desteklenmiyor: gizlikampanya", `"error":"unsupported"`, true},
 		{"geçersiz çıktı", says(`{"gizlikampanya": 1, "segment": {}, "unsupported": []}`), "gizlikampanya", `"error":"invalid_output"`, true},
 	}
@@ -144,10 +144,12 @@ func (s *jsonSchema) values(t *testing.T) []any {
 				all = append(all, "Ankara")
 			}
 		case "array":
+			for _, item := range s.Items.values(t) {
+				all = append(all, []any{item})
+			}
 			if s.MinItems == 0 {
 				all = append(all, []any{})
 			}
-			all = append(all, []any{s.Items.values(t)[0]})
 		case "object":
 			full := map[string]any{}
 			for name, field := range s.Properties {
@@ -183,6 +185,10 @@ func (s *jsonSchema) values(t *testing.T) []any {
 
 // nulls full içindeki her alanı sırayla null yapar ve şemanın buna izin verip vermediğini söyler.
 func (s *jsonSchema) nulls(t *testing.T, full any, visit func(path string, allowed bool)) {
+	if list, ok := full.([]any); ok {
+		s.Items.nulls(t, list[0], visit)
+		return
+	}
 	object, ok := full.(map[string]any)
 	if !ok {
 		return
@@ -218,7 +224,7 @@ func TestSchemasMatchValidation(t *testing.T) {
 	}{
 		{"segment", func() (string, error) { return client.Segment(t.Context(), llm.Request{Brief: brief}) },
 			func(output string) error {
-				_, err := segment.Parse([]byte(output))
+				_, _, err := segment.Parse([]byte(output))
 				if unsupported := (*segment.UnsupportedError)(nil); errors.As(err, &unsupported) {
 					return nil // biçim geçerli
 				}

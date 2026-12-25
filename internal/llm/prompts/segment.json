@@ -5,8 +5,20 @@
   "properties": {
     "unsupported": {
       "type": "array",
-      "items": {"type": "string"},
-      "description": "Desteklenmeyen istekler. En çok 10, her biri en çok 200 karakter."
+      "description": "En çok 10 istek.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "text"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["audience", "send_time", "content"],
+            "description": "audience: kitle koşulu, send_time: gönderim zamanı, content: metnin kendisi"
+          },
+          "text": {"type": "string", "description": "Brief'teki sözcükler, en çok 200 karakter"}
+        }
+      }
     },
     "segment": {
       "type": "object",

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -131,7 +132,7 @@ func TestHappyPath(t *testing.T) {
 	client := contentScript(says(validContent))
 	events := run(t.Context(), client, people)
 	wantNames(t, events, "start segment text text text content")
-	if got := events[1].data; got != (segmentEvent{"Bütün kullanıcılar", true, 3, 2, 2}) {
+	if got := events[1].data; !reflect.DeepEqual(got, segmentEvent{"Bütün kullanıcılar", true, 3, 2, 2, []string{}}) {
 		t.Errorf("segment = %+v", got)
 	}
 	if c := last[contentEvent](t, events); c.SMS != "Merhaba {{first_name}}, %30 indirim!" || c.Warnings == nil || len(c.Warnings) > 0 {
@@ -186,11 +187,22 @@ func TestSegmentRetry(t *testing.T) {
 }
 
 func TestUnsupportedConditionStopsBeforeContent(t *testing.T) {
-	client := &script{segment: []reply{says(strings.Replace(validSegment, "[]", `["Ege bölgesi"]`, 1))}}
+	client := &script{segment: []reply{says(strings.Replace(validSegment, "[]", `[{"kind": "audience", "text": "Ege bölgesi"}]`, 1))}}
 	events := run(t.Context(), client, people)
 	wantNames(t, events, "start error")
 	if msg := last[errorEvent](t, events).Message; !strings.Contains(msg, "Ege bölgesi") {
 		t.Errorf("mesaj = %q", msg)
+	}
+}
+
+// Model bir kitle koşulunu yanlışlıkla content sayarsa pazarlamacı bunu görebilmeli.
+func TestContentRequestIsShownAsWarning(t *testing.T) {
+	client := contentScript(says(validContent))
+	client.segment = []reply{says(strings.Replace(validSegment, "[]", `[{"kind": "content", "text": "kadın müşteriler"}]`, 1))}
+	events := run(t.Context(), client, people)
+	wantNames(t, events, "start segment text text text content")
+	if w := events[1].data.(segmentEvent).Warnings; len(w) != 1 || !strings.Contains(w[0], `"kadın müşteriler"`) {
+		t.Errorf("uyarılar = %q", w)
 	}
 }
 
@@ -445,6 +457,9 @@ func TestMockExamplesWithSeed(t *testing.T) {
 			t.Errorf("%s: önizleme %+v, hata %v", example, p, err)
 		}
 		s := events[1].data.(segmentEvent)
+		if len(s.Warnings) > 0 {
+			t.Errorf("%s: kitle uyarıları %q", example, s.Warnings)
+		}
 		t.Logf("kitle %d (SMS %d, email %d), en uzun SMS %d", s.Recipients, s.SMSRecipients, s.EmailRecipients, message.Length(p.Longest))
 		if i == 0 && s.Recipients != 456 {
 			t.Errorf("örnek brief %d kişi seçti", s.Recipients)

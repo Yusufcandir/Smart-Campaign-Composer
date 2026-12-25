@@ -332,3 +332,14 @@ func TestClaudeIgnoresSDKEnvironment(t *testing.T) {
 		t.Errorf("başlıklar = %s", all)
 	}
 }
+
+// Prompt case'in brief'ini içerseydi, gerçek denemede doğru çıkması bir şey kanıtlamazdı.
+func TestPromptsDoNotContainCaseBrief(t *testing.T) {
+	for _, prompt := range []string{segmentPrompt, contentPrompt} {
+		for _, part := range []string{"sepetine ürün ekleyip alışveriş yapmayan", "indirim hatırlatması", "samimi ama kısa"} {
+			if strings.Contains(strings.ToLower(prompt), part) {
+				t.Errorf("prompt case'in brief'inden parça içeriyor: %q", part)
+			}
+		}
+	}
+}

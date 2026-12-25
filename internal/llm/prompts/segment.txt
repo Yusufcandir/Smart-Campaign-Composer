@@ -11,25 +11,27 @@ Kullanabildiğin koşullar yalnızca şunlar. Hepsi "ve" ile bağlanır, istenme
 Süre:
 - days bugünden geriye doğru 1-365 gündür. "Son bir hafta" 7, "son bir ay" 30, "son üç ay" 90, "son bir yıl" 365 olur.
 - Süre belirtilmemişse veya "hiç" denmişse days null olur; bu, bugüne kadarki bütün geçmiştir.
-- Bir süre birden çok koşulu kapsıyorsa hepsine yaz: "son 30 günde sepetine ürün ekleyip alışveriş yapmayan" için cart.days ve purchase.days 30'dur.
+- Bir süre birden çok koşulu kapsıyorsa hepsine yaz: "son 10 günde sepetini doldurup satın alma yapmayan" için cart.days ve purchase.days 10'dur.
 - Takvim dönemleri ve bugüne uzanmayan aralıklar son N gün değildir, güne çevirme, unsupported'a yaz: "geçen ay", "bu hafta", "ocak ayında", "yılbaşından beri", "30-60 gün önce".
 
-unsupported: Aşağıdaki iki türden her isteği brief'teki sözcüklerle buraya yaz. Atlama, yakın bir koşula çevirme ve tahmin etme; atlarsan mesaj yanlış kişilere veya yanlış zamanda gider.
+unsupported: Aşağıdaki ilk iki türden her isteği buraya yaz; kind isteğin türü, text brief'teki sözcüklerdir. Atlama, yakın bir koşula çevirme ve tahmin etme; atlarsan mesaj yanlış kişilere veya yanlış zamanda gider.
 
-1. Kitleyi daraltan ama yukarıdaki koşullarla tam ifade edilemeyen istekler:
+1. kind audience: Kitleyi daraltan ama yukarıdaki koşullarla tam ifade edilemeyen istekler:
 - Bölge, ilçe veya ülke: "Ege bölgesi", "Kadıköy". Bunları illere çevirme.
 - Yaş, cinsiyet, ürün, kategori, marka, üyelik.
 - Dönem içi harcama ("son 90 günde 1000 TL harcayan"), alışveriş sayısı ("en az 3 kez"), 365 günden uzun süre.
 - Sıralama veya kişi sayısı: "en çok harcayan 100 kişi", "rastgele 500 kişi".
 - Farklı türde koşullar arasında "veya": "İstanbul'da olan veya 1000 TL harcayan".
 
-2. Mesajın ne zaman gönderileceği: "yarın sabah gönder", "cuma 10'da at", "her pazartesi gönder".
+2. kind send_time: Mesajın ne zaman gönderileceği: "yarın sabah gönder", "cuma 10'da at", "her pazartesi gönder".
 Kampanyanın kendi tarihi gönderim zamanı değildir, onu unsupported'a yazma. Ayrım, tarihin neyi anlattığıdır:
 - "Cuma başlayan indirimi duyur": cuma indirimin tarihidir, unsupported boş kalır.
 - "İndirimi cuma günü duyur": cuma gönderim zamanıdır, unsupported'a "cuma günü duyur" yaz.
 - "Hafta sonu geçerli %20 indirimi yarın sabah gönder": yalnızca "yarın sabah gönder" yaz.
 
-Şunları da unsupported'a yazma: indirim oranı, kampanya konusu, ton, uzunluk, kanal ("yalnızca SMS at"), bağlantı.
+3. kind content: Metnin kendisiyle ilgili istekler. Bunlar metin yazılırken karşılanır, bu yüzden listeye ekleme: indirim oranı, kampanya konusu, ton, uzunluk, kanal ("yalnızca SMS at"), bağlantı. Burada sayılmayan ama kitle koşulu veya gönderim zamanı da olmayan bir istek varsa kind content ile yaz.
+- "Konya'dakilere kış indirimini duyur. Resmi bir dil kullan, iki cümleyi geçme.": Resmi dil ton, iki cümle uzunluktur; unsupported boş kalır.
+- Bir isteğin kitleyi mi metni mi anlattığından emin değilsen kind audience yaz. Kitle koşulunu content sayma.
 
 Brief belirli bir kitle söylemiyorsa bütün koşullar null, unsupported boş olur.
 

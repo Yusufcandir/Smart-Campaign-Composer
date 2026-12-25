@@ -37,11 +37,12 @@ type (
 		Model string `json:"model"`
 	}
 	segmentEvent struct {
-		Description     string `json:"description"`
-		Everyone        bool   `json:"everyone"`
-		Recipients      int    `json:"recipients"`
-		SMSRecipients   int    `json:"sms_recipients"`
-		EmailRecipients int    `json:"email_recipients"`
+		Description     string   `json:"description"`
+		Everyone        bool     `json:"everyone"`
+		Recipients      int      `json:"recipients"`
+		SMSRecipients   int      `json:"sms_recipients"`
+		EmailRecipients int      `json:"email_recipients"`
+		Warnings        []string `json:"warnings"`
 	}
 	textEvent struct {
 		Field string `json:"field"`
@@ -91,10 +92,13 @@ func (g *Generator) Run(ctx context.Context, brief string, emit func(event strin
 }
 
 func (g *Generator) run(ctx context.Context, brief string, emit func(string, any)) error {
-	var rule *segment.Rule
+	var (
+		rule    *segment.Rule
+		ignored []string
+	)
 	err := attempt(ctx, segmentTimeout, emit, llm.Request{Brief: brief}, g.Client.Segment,
 		func(output string) (err error) {
-			rule, err = segment.Parse([]byte(output))
+			rule, ignored, err = segment.Parse([]byte(output))
 			var unsupported *segment.UnsupportedError
 			if err != nil && !errors.As(err, &unsupported) {
 				return &invalidError{problem: err.Error()}
@@ -122,8 +126,12 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 			emailNames = append(emailNames, r.FirstName)
 		}
 	}
+	warnings := []string{}
+	for _, text := range ignored {
+		warnings = append(warnings, fmt.Sprintf("Kitle seçiminde kullanılmadı: \"%s\". Bu bir kitle koşuluysa brief'i düzenleyip yeniden deneyin.", text))
+	}
 	emit("segment", segmentEvent{rule.Describe(), rule.Everyone(),
-		len(recipients), len(smsNames), len(emailNames)})
+		len(recipients), len(smsNames), len(emailNames), warnings})
 	if len(recipients) == 0 {
 		return errNobody
 	}

@@ -89,7 +89,7 @@ func TestStreamFormat(t *testing.T) {
 		t.Errorf("Content-Type = %q", got)
 	}
 	if !strings.HasPrefix(got, "event: start\ndata: {\"model\":\"test\"}\n\nevent: segment\n") ||
-		!strings.Contains(got, `"recipients":3,"sms_recipients":2,"email_recipients":2`) ||
+		!strings.Contains(got, `"recipients":3,"sms_recipients":2,"email_recipients":2,"warnings":[]`) ||
 		!strings.Contains(got, "\nevent: content\n") || strings.Contains(got, "\nevent: error") {
 		t.Errorf("yanıt:\n%s", got)
 	}

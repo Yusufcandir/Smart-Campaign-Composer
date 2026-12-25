@@ -71,7 +71,7 @@ var examples = []example{
 	{
 		brief: "Ege bölgesindeki kullanıcılara yeni sezon ürünlerimizi duyur.",
 		segment: `{"segment": {"cities": null, "cart": null, "purchase": null, "total_spend": null},
-			"unsupported": ["Ege bölgesi"]}`,
+			"unsupported": [{"kind": "audience", "text": "Ege bölgesi"}]}`,
 	},
 	{
 		// Yeniden denemeyi key olmadan görebilmek için: ilk metin uydurma bir oran içerir.

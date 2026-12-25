@@ -88,7 +88,7 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 | Olay | Anlamı |
 |---|---|
 | `start` | Kullanılan model. `mock` ise metinler hazır örnektir, Claude çağrılmaz |
-| `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı |
+| `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı; kitle seçiminde kullanılmayan istekler varsa uyarı |
 | `text` | Bir alanın taslağına eklenecek parça |
 | `reset` | Taslak silinmeli, yeniden deneniyor; nedeni içinde |
 | `content` | Doğrulanmış son metinler ve uyarılar. Taslağın yerine geçer |
@@ -122,7 +122,7 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 
 Aşağıdakiler onaylanan tasarımın sınırlarıdır. Bir kısmının özelliği (onay, gönderim) henüz yazılmadı.
 
-- **Desteklenmeyen isteği model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez.
+- **Desteklenmeyen isteği model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez. Kitleyle ilgisiz saydığı bir isteği bildirirse üretim durmaz, istek `segment` olayında uyarı olarak görünür.
 - Kitle koşulları "ve" ile bağlanır; genel "veya" yoktur.
 - Bölgeler ("Ege bölgesi") desteklenmez, şehirler tek tek yazılır.
 - Süreli harcama ("son 90 günde 1000 TL"), alışveriş sayısı ("en az 3 kez") ve sıralama ("en çok harcayan 100 kişi") desteklenmez.
