@@ -4,6 +4,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,20 +12,27 @@ import (
 )
 
 const (
-	lease      = 15 * time.Second // dolunca mesajı başka bir worker alabilir
-	slotRest   = time.Second      // slot sonuçtan sonra bu kadar boş kalır
-	retryDelay = 5 * time.Second
-	dbTimeout  = 2 * time.Second
+	lease     = 15 * time.Second // dolunca mesajı başka bir worker alabilir
+	slotRest  = time.Second      // slot sonuçtan sonra bu kadar boş kalır
+	dbTimeout = 2 * time.Second
 	// Alma başlamadan önce işler ve isteği de kapsar; lease'ten kısa olmalıdır.
 	sendTimeout = 5 * time.Second
 	// Sonuç, bekleme ve boşaltma. sendTimeout ile birlikte compose'daki 10 saniyeye sığar.
 	finishTimeout = 3 * time.Second
+
+	maxAttempts = 5
+	// Hak düşürmeyen denemeden sonra: bağlantı kurulamadı veya 429.
+	retryDelay = 5 * time.Second
 )
+
+// backoff belirsiz biten 1., 2., 3. ve 4. denemeden sonraki beklemedir; toplamı yaklaşık 7 dakika.
+var backoff = [maxAttempts - 1]time.Duration{5 * time.Second, 20 * time.Second, 80 * time.Second, 320 * time.Second}
 
 // Delivery mesajın tek bir gönderim denemesidir.
 type Delivery struct {
 	ID          string // Idempotency-Key, denemeler arasında değişmez
 	ClaimNo     int
+	Attempt     int // hak düşüren kaçıncı deneme, bu dahil
 	Channel     string
 	Destination string
 	Subject     string // SMS'te boş
@@ -40,7 +48,7 @@ const (
 	Sent        Outcome = iota
 	Rejected            // kesin ret, tekrar denenmez
 	Unknown             // provider kabul etmiş olabilir
-	Unreachable         // bağlantı kurulamadı, mesaj kesin gitmedi
+	Unreachable         // bağlantı kurulamadı, mesaj kesin gitmedi ve deneme hakkı harcanmaz
 	Throttled           // 429, mesaj kesin gitmedi ve deneme hakkı harcanmaz
 	Unsent              // istek hiç çıkmadı, deneme hakkı harcanmaz
 )
@@ -55,10 +63,11 @@ type Result struct {
 // Queue veritabanındaki kuyruktur. Birden fazla worker aynı anda kullanabilir: Claim ve Cleanup
 // başkasının kilitlediği satırı beklemez, atlar.
 type Queue struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	random func() float64 // [0, 1); testler sabitler
 }
 
-func NewQueue(pool *pgxpool.Pool) *Queue { return &Queue{pool} }
+func NewQueue(pool *pgxpool.Pool) *Queue { return &Queue{pool, rand.Float64} }
 
 // detached kapanma sinyalinden ve HTTP süresinden bağımsız, kısa bir süre verir. Yarıda iptal
 // edilen sorgu veritabanında yine de tamamlanmış olabilir, sonuç da yazılmadan kaybolurdu.
@@ -95,12 +104,12 @@ func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
 			UPDATE messages m SET status = 'sending', attempts = attempts + 1, claim_no = claim_no + 1,
 				lease_until = clock_timestamp() + $2::interval
 			FROM pairs WHERE m.id = pairs.id
-			RETURNING m.id, m.claim_no, m.channel, m.destination, m.subject, m.body, pairs.slot_no
+			RETURNING m.id, m.claim_no, m.attempts, m.channel, m.destination, m.subject, m.body, pairs.slot_no
 		), taken AS (
 			UPDATE rate_slots s SET free_at = clock_timestamp() + $2::interval, message_id = c.id, claim_no = c.claim_no
 			FROM claimed c WHERE s.channel = c.channel AND s.slot_no = c.slot_no
 		)
-		SELECT id::text, claim_no, channel, destination, COALESCE(subject, ''), body FROM claimed`, channel, lease)
+		SELECT id::text, claim_no, attempts, channel, destination, COALESCE(subject, ''), body FROM claimed`, channel, lease)
 	deliveries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Delivery])
 	for i := range deliveries {
 		deliveries[i].deadline = deadline
@@ -135,7 +144,7 @@ func (q *Queue) release(ctx context.Context, d Delivery) error {
 func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
-	status, maybe, refund, delay := "pending", false, 0, retryDelay
+	status, maybe, refund := "pending", false, 0
 	switch r.Outcome {
 	case Sent:
 		status = "sent"
@@ -143,10 +152,11 @@ func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 		status = "failed"
 	case Unknown:
 		maybe = true
-	case Throttled:
+		if d.Attempt >= maxAttempts {
+			status = "uncertain"
+		}
+	case Unreachable, Throttled, Unsent:
 		refund = 1
-	case Unsent:
-		refund, delay = 1, 0
 	}
 	_, err := q.pool.Exec(ctx, `
 		UPDATE messages SET
@@ -159,22 +169,39 @@ func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 			last_error = NULLIF($7, ''),
 			provider_message_id = NULLIF($8, '')
 		WHERE id = $1 AND claim_no = $2 AND status = 'sending'`,
-		d.ID, d.ClaimNo, status, maybe, refund, delay, r.Error, r.ProviderID)
+		d.ID, d.ClaimNo, status, maybe, refund, q.delay(r.Outcome, d.Attempt), r.Error, r.ProviderID)
 	return err
+}
+
+// delay mesajın yeniden sıraya girmeden önceki beklemesidir. Yüzde 20 sapma, birlikte hata alan
+// mesajların birlikte dönmesini önler.
+func (q *Queue) delay(o Outcome, attempt int) time.Duration {
+	jitter := func(d time.Duration) time.Duration { return time.Duration(float64(d) * (0.8 + 0.4*q.random())) }
+	switch {
+	case o == Unknown && attempt < maxAttempts:
+		return jitter(backoff[attempt-1])
+	case o == Unreachable:
+		return jitter(retryDelay)
+	case o == Throttled:
+		return retryDelay
+	}
+	return 0
 }
 
 // Cleanup yarım kalan denemeleri kuyruğa geri koyar, gönderilmeyecek mesajları kapatır.
 func (q *Queue) Cleanup(ctx context.Context) error {
 	ctx, cancel := detached(ctx, dbTimeout)
 	defer cancel()
-	// Worker isteği gönderdikten sonra ölmüş olabilir.
+	// Worker isteği gönderdikten sonra ölmüş olabilir; deneme hakkı geri verilmez.
 	_, err := q.pool.Exec(ctx, `
 		WITH expired AS (
 			SELECT id FROM messages WHERE status = 'sending' AND lease_until <= now() FOR UPDATE SKIP LOCKED
 		)
-		UPDATE messages m SET status = 'pending', maybe_accepted = true, lease_until = NULL,
+		UPDATE messages m SET maybe_accepted = true, lease_until = NULL,
+			status = CASE WHEN attempts >= $1 THEN 'uncertain' ELSE 'pending' END,
+			finished_at = CASE WHEN attempts >= $1 THEN clock_timestamp() END,
 			next_attempt_at = clock_timestamp(), last_error = 'lease_expired'
-		FROM expired WHERE m.id = expired.id`)
+		FROM expired WHERE m.id = expired.id`, maxAttempts)
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/dbtest"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/provider"
 )
 
 // setup n izinli kullanıcı ve her birine birer SMS ve email yazar. Kullanıcı 1'in mesajı en eskidir.
@@ -104,11 +106,11 @@ func TestClaimTakesMessageWithSlot(t *testing.T) {
 	exec(t, pool, `UPDATE messages SET next_attempt_at = now() + interval '1 minute' WHERE user_id = 2`)
 
 	sms := claim(t, q, "sms", 1)[0]
-	if want := (Delivery{sms.ID, 1, "sms", "+901000000001", "", "metin 1", sms.deadline}); sms != want {
+	if want := (Delivery{sms.ID, 1, 1, "sms", "+901000000001", "", "metin 1", sms.deadline}); sms != want {
 		t.Errorf("sms = %+v", sms)
 	}
 	email := claim(t, q, "email", 1)[0]
-	if want := (Delivery{email.ID, 1, "email", "1@example.com", "k", "metin 1", email.deadline}); email != want {
+	if want := (Delivery{email.ID, 1, 1, "email", "1@example.com", "k", "metin 1", email.deadline}); email != want {
 		t.Errorf("email = %+v", email)
 	}
 	for _, d := range []Delivery{sms, email} {
@@ -150,8 +152,8 @@ func TestFinish(t *testing.T) {
 		{"ret", Rejected, false, "failed", 1, false, false},
 		{"belirsizden sonra ret", Rejected, true, "uncertain", 1, true, false},
 		{"belirsiz", Unknown, false, "pending", 1, true, true},
-		{"bağlantı kurulamadı", Unreachable, false, "pending", 1, false, true},
-		{"belirsizden sonra bağlantı kurulamadı", Unreachable, true, "pending", 1, true, true},
+		{"bağlantı kurulamadı", Unreachable, false, "pending", 0, false, true},
+		{"belirsizden sonra bağlantı kurulamadı", Unreachable, true, "pending", 0, true, true},
 		{"429", Throttled, false, "pending", 0, false, true},
 		{"hiç çıkmadı", Unsent, false, "pending", 0, false, false},
 	}
@@ -179,6 +181,176 @@ func TestFinish(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Beşinci hak da harcanınca mesaj kapanır. Hak düşürmeyen sonuç beşinci denemede de kapatmaz.
+func TestLastAttempt(t *testing.T) {
+	tests := []struct {
+		name     string
+		outcome  Outcome
+		earlier  bool
+		status   string
+		attempts int
+	}{
+		{"belirsiz", Unknown, true, "uncertain", 5},
+		{"önce hiç belirsiz olmadı, bu belirsiz", Unknown, false, "uncertain", 5},
+		{"kesin gitmedi", Rejected, false, "failed", 5},
+		{"belirsizden sonra kesin gitmedi", Rejected, true, "uncertain", 5},
+		{"gitti", Sent, true, "sent", 5},
+		{"bağlantı kurulamadı", Unreachable, true, "pending", 4},
+		{"429", Throttled, true, "pending", 4},
+		{"hiç çıkmadı", Unsent, true, "pending", 4},
+	}
+	pool, q := setup(t, len(tests)+1)
+	exec(t, pool, `UPDATE messages SET attempts = 4`)
+	exec(t, pool, `UPDATE messages SET attempts = 3 WHERE user_id = $1`, len(tests)+1)
+	d := claim(t, q, "sms", len(tests)+1)
+	for i, tt := range tests {
+		exec(t, pool, `UPDATE messages SET maybe_accepted = $2 WHERE id = $1`, d[i].ID, tt.earlier)
+		if err := q.record(t.Context(), d[i], Result{Outcome: tt.outcome, Error: "tür"}); err != nil {
+			t.Fatal(err)
+		}
+		if r := message(t, pool, d[i].ID); r.Status != tt.status || r.Attempts != tt.attempts || r.Finished != (tt.status != "pending") {
+			t.Errorf("%s = %+v", tt.name, r)
+		}
+	}
+	if err := q.record(t.Context(), d[len(tests)], Result{Outcome: Unknown}); err != nil {
+		t.Fatal(err)
+	}
+	if r := message(t, pool, d[len(tests)].ID); r.Status != "pending" || r.Attempts != 4 {
+		t.Errorf("dördüncü deneme = %+v", r)
+	}
+}
+
+// Worker beşinci denemede ölürse mesaj altıncı kez gönderilmez; dördüncüde ölürse bir kez daha denenir.
+func TestCrashOnLastAttempt(t *testing.T) {
+	pool, q := setup(t, 2)
+	exec(t, pool, `UPDATE messages SET attempts = CASE user_id WHEN 1 THEN 4 ELSE 3 END`)
+	d := claim(t, q, "sms", 2)
+	exec(t, pool, `UPDATE messages SET lease_until = now() - interval '1 minute' WHERE status = 'sending'`)
+	cleanup(t, q)
+	if r := message(t, pool, d[0].ID); r.Status != "uncertain" || r.Attempts != 5 || !r.Maybe || !r.Finished || r.Error != "lease_expired" {
+		t.Errorf("beşinci denemede ölünce = %+v", r)
+	}
+	exec(t, pool, `UPDATE messages SET next_attempt_at = now() - interval '1 minute'`)
+	if last := claim(t, q, "sms", 1)[0]; last.ID != d[1].ID || last.Attempt != 5 {
+		t.Errorf("yeniden alınan = %+v", last)
+	}
+}
+
+func TestDelays(t *testing.T) {
+	q := &Queue{}
+	for i, random := range []float64{0, 0.5, 1} {
+		q.random = func() float64 { return random }
+		for _, tt := range []struct {
+			outcome Outcome
+			attempt int
+			seconds [3]float64 // sapma 0, 0,5 ve 1 iken
+		}{
+			{Unknown, 1, [3]float64{4, 5, 6}},
+			{Unknown, 2, [3]float64{16, 20, 24}},
+			{Unknown, 3, [3]float64{64, 80, 96}},
+			{Unknown, 4, [3]float64{256, 320, 384}},
+			{Unreachable, 1, [3]float64{4, 5, 6}},
+			{Unreachable, 5, [3]float64{4, 5, 6}},
+			{Throttled, 5, [3]float64{5, 5, 5}},
+			{Unsent, 5, [3]float64{0, 0, 0}},
+		} {
+			got := q.delay(tt.outcome, tt.attempt).Round(time.Millisecond)
+			if want := time.Duration(tt.seconds[i] * float64(time.Second)); got != want {
+				t.Errorf("sonuç %d, deneme %d, sapma %v = %s, beklenen %s", tt.outcome, tt.attempt, random, got, want)
+			}
+		}
+	}
+	if q := NewQueue(nil); q.random() == q.random() {
+		t.Error("çalışan kuyrukta sapma sabit")
+	}
+}
+
+// Beklemeler veritabanına yazılır. Pay, Docker Desktop'taki saat atlaması içindir.
+func TestBackoffIsStored(t *testing.T) {
+	pool, q := setup(t, 4)
+	q.random = func() float64 { return 0.5 }
+	exec(t, pool, `UPDATE messages SET attempts = user_id - 1`)
+	for i, d := range claim(t, q, "sms", 4) {
+		if err := q.record(t.Context(), d, Result{Outcome: Unknown}); err != nil {
+			t.Fatal(err)
+		}
+		if wait, want := message(t, pool, d.ID).Wait, []float64{5, 20, 80, 320}[i]; wait < want-3 || wait > want+3 {
+			t.Errorf("%d. denemeden sonra %.1f sn, beklenen %.0f", i+1, wait, want)
+		}
+	}
+}
+
+// Hak yalnızca 500'de düşer, bekleme de yalnızca düşen hakla uzar.
+func TestOnlyUncertainErrorsUseAttempts(t *testing.T) {
+	pool, q := setup(t, 1)
+	q.random = func() float64 { return 0.5 }
+	p, c, _ := mockProvider(t,
+		provider.Behavior{Status: 429}, provider.Behavior{Status: 500}, provider.Behavior{Status: 429},
+		provider.Behavior{Status: 500}, provider.Behavior{Status: 500})
+	closed := NewClient("http://127.0.0.1:1")
+	var last row
+	for i, tt := range []struct {
+		client   *Client
+		attempts int
+		wait     float64
+		kind     string
+	}{
+		{closed, 0, 5, "unreachable"},
+		{c, 0, 5, "http_429"},
+		{c, 1, 5, "http_500"},
+		{closed, 1, 5, "unreachable"},
+		{c, 1, 5, "http_429"},
+		{c, 2, 20, "http_500"},
+		{closed, 2, 5, "unreachable"},
+		{c, 3, 80, "http_500"},
+		{c, 4, 0, ""},
+	} {
+		exec(t, pool, `UPDATE messages SET next_attempt_at = now() - interval '1 minute'`)
+		d := claim(t, q, "sms", 1)[0]
+		if err := q.record(t.Context(), d, tt.client.Send(d)); err != nil {
+			t.Fatal(err)
+		}
+		last = message(t, pool, d.ID)
+		if last.Attempts != tt.attempts || last.Error != tt.kind || tt.wait > 0 && (last.Wait < tt.wait-3 || last.Wait > tt.wait+3) {
+			t.Errorf("%d. adım = %+v, beklenen %+v", i+1, last, tt)
+		}
+	}
+	if last.Status != "sent" || last.ClaimNo != 9 {
+		t.Errorf("sonunda = %+v", last)
+	}
+	expectStats(t, p, "sms", 6, 1, 0)
+}
+
+// Provider kapalıyken yapılan denemeler ne kadar çok olursa olsun hak harcamaz.
+func TestClosedProviderUsesNoAttempts(t *testing.T) {
+	pool, q := setup(t, 1)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := ln.Addr().String()
+	ln.Close()
+	c := NewClient("http://" + address)
+	try := func() row {
+		exec(t, pool, `UPDATE messages SET next_attempt_at = now() - interval '1 minute'`)
+		d := claim(t, q, "sms", 1)[0]
+		if err := q.record(t.Context(), d, c.Send(d)); err != nil {
+			t.Fatal(err)
+		}
+		return message(t, pool, d.ID)
+	}
+	for i := range 10 {
+		if r := try(); r.Status != "pending" || r.Attempts != 0 || r.Maybe || r.Error != "unreachable" {
+			t.Fatalf("%d. deneme = %+v", i+1, r)
+		}
+	}
+	p := reopen(t, address)
+	if r := try(); r.Status != "sent" || r.Attempts != 1 || r.ClaimNo != 11 {
+		t.Errorf("provider açılınca = %+v", r)
+	}
+	expectStats(t, p, "sms", 1, 1, 0)
 }
 
 // Lease'i dolduktan sonra uyanan worker ne yeni denemeyi ne de onun slotunu değiştirir.

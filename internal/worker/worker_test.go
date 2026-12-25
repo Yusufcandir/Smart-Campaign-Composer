@@ -219,6 +219,24 @@ func TestStopDuringClaim(t *testing.T) {
 	}
 }
 
+// reopen kapalı porttaki provider'ı açar.
+func reopen(t *testing.T, address string) *provider.Server {
+	t.Helper()
+	p := provider.New(func() provider.Behavior { return provider.Behavior{} })
+	mux := http.NewServeMux()
+	p.Register(mux)
+	ln, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(mux)
+	server.Listener.Close()
+	server.Listener = ln
+	server.Start()
+	t.Cleanup(server.Close)
+	return p
+}
+
 func TestWorkerWaitsForProvider(t *testing.T) {
 	pool, _ := setup(t, 20)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -229,20 +247,10 @@ func TestWorkerWaitsForProvider(t *testing.T) {
 	ln.Close()
 	start(t, pool, "http://"+address, 1)
 	wait(t, 10*time.Second, "kapalı provider denenmedi", func() bool {
-		return count(t, pool, `messages WHERE last_error = 'unreachable' AND status = 'pending'`) == 40
+		return count(t, pool, `messages WHERE last_error = 'unreachable' AND status = 'pending' AND attempts = 0`) == 40
 	})
 
-	p := provider.New(func() provider.Behavior { return provider.Behavior{} })
-	mux := http.NewServeMux()
-	p.Register(mux)
-	if ln, err = net.Listen("tcp", address); err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewUnstartedServer(mux)
-	server.Listener.Close()
-	server.Listener = ln
-	server.Start()
-	t.Cleanup(server.Close)
+	p := reopen(t, address)
 	wait(t, 20*time.Second, "provider açılınca gitmedi", allSent(t, pool))
 	expectStats(t, p, "sms", 20, 20, 0)
 	expectStats(t, p, "email", 20, 20, 0)

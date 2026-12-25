@@ -96,7 +96,7 @@ Mock provider anahtar kontrolü ile kabulü tek kilit altında yapar. Aynı anah
 | Sonuç, 1 sn bekleme ve slotu boşaltma | Toplam 3 sn, kapanma sinyalinden bağımsız | 5 sn'lik HTTP süresiyle birlikte 8 sn eder, compose'daki 10 saniyelik sınıra sığar |
 | Slot, çökme | Lease ile birlikte, alındıktan 15 sn sonra boşalır | Ayrı bir temizlik işi gerekmez |
 
-Slot ve mesaj aynı transaction'da alınır. Sonuç hemen yazılır, slot 1 saniye sonra ayrı bir sorguyla boşaltılır. Worker arada ölürse veya boşaltma yazılamazsa slot lease ile boşalır. Lease süresi dolan `sending` satırını başka bir worker alır ve `maybe_accepted` işaretini koyar.
+Slot ve mesaj aynı transaction'da alınır. Sonuç hemen yazılır, slot 1 saniye sonra ayrı bir sorguyla boşaltılır. Worker arada ölürse veya boşaltma yazılamazsa slot lease ile boşalır. Lease süresi dolan `sending` satırını temizlik `maybe_accepted` işaretiyle kuyruğa geri koyar, başka bir worker alır. Beşinci denemesiyse geri koymaz, `uncertain` yapar.
 
 Her almada `claim_no` artar. Sonuç yalnızca `claim_no` hâlâ aynıysa yazılır; donup geç uyanan worker yeni sonucu ezemez.
 
@@ -179,13 +179,52 @@ Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karş�
 
 | Durum | Davranış | Deneme hakkı |
 |---|---|---|
-| 5xx, zaman aşımı, kopan bağlantı, çökme | Üstel bekleme ve rastgele sapma ile tekrar | Düşer, en fazla 5 |
-| Bağlantı hiç kurulamadı | Aynı şekilde tekrar, ama mesajın gitmediği kesindir: `maybe_accepted` konmaz | Düşer, en fazla 5 |
+| 5xx, zaman aşımı, kopan bağlantı | Artan bekleme ile tekrar | Düşer, en fazla 5 |
+| Worker çöktü | Lease dolunca (15 sn) ek bekleme olmadan tekrar | Düşer, en fazla 5 |
+| Bağlantı hiç kurulamadı, adres çözülemedi | 5 sn (±%20) sonra tekrar. Mesajın gitmediği kesindir: `maybe_accepted` konmaz | Düşmez |
 | İstek hiç çıkmadı (süre alırken doldu veya worker kapanıyor) | Beklemeden kuyruğa döner | Düşmez |
 | 429 | Bütün kanal bekler | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
 
-**Bugün yazılmış olan:** 5 deneme sınırı, üstel bekleme ve 429'da kanalı durdurma henüz yok. Tekrar denenecek her mesaj, 429 alan dahil, 5 saniye sonra yeniden sıraya girer ve son gönderim süresi dolana kadar denenir.
+**Henüz yok:** 429'da kanalı durdurma ve `Retry-After`'a uyma. Bugün 429 alan mesaj 5 saniye sonra tekrar denenir, kanaldaki diğer mesajlar beklemez.
+
+### Deneme sınırı ve beklemeler
+
+Hak düşüren 1., 2., 3. ve 4. denemeden sonra 5, 20, 80 ve 320 saniye beklenir. Her beklemeye ±%20 rastgele sapma eklenir, birlikte hata alan mesajlar birlikte dönmesin. Beş deneme böylece 5,7-8,5 dakikaya yayılır.
+
+Hak mesaj alınırken sayılır, düşmemesi gereken sonuçta geri verilir. Beşinci hak da belirsiz biterse mesaj `uncertain` olur. Beşinci denemede kesin ret gelirse `failed`, önceki bir deneme belirsizse `uncertain` olur. Bugün hak düşüren ve tekrar denenen her hata belirsizdir; bu yüzden `failed` yalnızca kesin retten veya son gönderim süresinin dolmasından gelir.
+
+| Beklemeler | Toplam | 1 dk | 5 dk | 30 dk | Kesintisiz kampanyanın son mesajı |
+|---|---|---|---|---|---|
+| 5/10/20/40 sn | 75 sn | 3 | 4.551 | 4.551 | 68 sn |
+| **5/20/80/320 sn** | 7 dk | 3 | 227 | 4.551 | 116 sn |
+| 30/120/480/1500 sn | 35 dk | 1 | 10 | 296 | 432 sn |
+
+Tablo, provider onaydan başlayarak o süre boyunca her isteğe 500 dönerse 4.551 mesajdan kaçının `uncertain` kaldığını gösterir. **Sayılar ölçüm değil, simülasyondur**; simülasyonda 429 bütün kanalı durdurur. Kısa beklemeler 5 dakikalık kesintiyi atlatamaz, uzun beklemeler sıradan bir hatayı dakikalarca geciktirir.
+
+**Bedel:** Kesintisiz kampanyada da üst üste hata alan birkaç mesaj yaklaşık 2 dakikaya kalır. 5 dakikadan uzun süren 500'lerde mesajlar `uncertain` olur ve kendiliğinden yeniden gönderilmez.
+
+### Bağlantı kurulamayınca neden hak düşmüyor
+
+İstek provider'a ulaşmadığı için aynı mesajı yeniden denemenin riski yoktur; mesajın değil provider'ın sorunudur. Sınır, 1 saatlik son gönderim süresidir.
+
+**Alternatif** hakkı düşürmekti. Provider onaydan başlayarak kapalı kalırsa, 5/20/80/320 beklemeleriyle 4.551 mesajdan gitmeyenler (**simülasyon**):
+
+| Kesinti | Hak düşerse, bağlantı hemen reddediliyor | Hak düşerse, bağlantı 5 sn askıda | Hak düşmezse |
+|---|---|---|---|
+| 1 dk | 4 `uncertain` | 0 | 0 |
+| 5 dk | 227 `uncertain` | 3 `uncertain` | 0 |
+| 30 dk | 4.551 `failed` | 4.551 `failed` | 0, açıldıktan yaklaşık 2 dk sonra biter |
+
+Compose ağında **ölçüldü:** provider container'ı kapalıyken adı çözülemez ve bir deneme yaklaşık 3,6 saniye sürer. 4.551 mesaj provider kapalıyken onaylandı; 60 saniye sonra denenen mesajların hepsinin hata türü `unreachable` idi, hiçbirinin hakkı düşmemişti. Provider açılınca hepsi 59 saniyede gitti.
+
+**Bedel:** Kesinti boyunca boşuna bağlantı denenir. Bağlantı hemen reddediliyorsa bu, simülasyona göre 30 dakikada iki kanalda toplam yaklaşık 330 bin denemedir; hızı yine slotlar sınırlar. Adres kalıcı olarak yanlışsa sonuç ancak 1 saat sonra belli olur.
+
+### Worker çökünce neden hak düşüyor
+
+Worker isteği gönderdikten sonra ölmüş olabilir. Hak düşmeseydi worker'ı her seferinde çökerten bir mesaj 1 saat boyunca denenirdi. Ek bekleme yoktur, çünkü mesaj zaten 15 saniyelik lease'i beklemiştir. **Bedel:** İstek hiç çıkmadan ölen worker da hak harcar.
+
+### Yanıtların sonucu
 
 Tek bir HTTP isteğinin sonucu:
 
@@ -198,8 +237,8 @@ Tek bir HTTP isteğinin sonucu:
 | 5xx ve tanınmayan kodlar | Belirsiz, tekrar denenir | `http_500` |
 | Bağlantı kurulduktan sonra süre doldu | Belirsiz, tekrar denenir | `timeout` |
 | Bağlantı kurulduktan sonra koptu | Belirsiz, tekrar denenir | `connection_lost` |
-| Bağlantı kurulamadı veya kurulurken süre doldu | Kesin gitmedi, tekrar denenir | `unreachable` |
-| Adres geçersiz | Kesin gitmedi, tekrar denenir | `invalid_url` |
+| Bağlantı kurulamadı, adres çözülemedi veya bağlanırken süre doldu | Kesin gitmedi, tekrar denenir, deneme hakkı düşmez | `unreachable` |
+| Adres geçersiz | Kesin gitmedi, tekrar denenir, deneme hakkı düşmez | `invalid_url` |
 | Süre istekten önce doldu | İstek çıkmadı, beklemeden kuyruğa döner | `expired` |
 | Worker istekten önce kapandı | İstek çıkmadı, beklemeden kuyruğa döner | `shutdown` |
 
@@ -209,7 +248,7 @@ Tek bir HTTP isteğinin sonucu:
 
 `last_error` alanına yalnızca bu türler yazılır. Go'nun hata metninde adres bulunabilir, o metin veritabanına ve log'a girmez.
 
-**Bağlantı kurulamayınca neden belirsiz sayılmıyor:** İstek provider'a hiç ulaşmamıştır, mesaj sonunda `failed` olabilir. Alternatif bunu da belirsiz saymaktı; provider kapalıyken bütün mesajlar `uncertain` görünürdü. Mesajın önceki bir denemesi belirsizse işaret kalır.
+**Bağlantı kurulamayınca neden belirsiz sayılmıyor:** İstek provider'a hiç ulaşmamıştır, süre dolunca mesaj `failed` olabilir. Alternatif bunu da belirsiz saymaktı; provider kapalıyken bütün mesajlar `uncertain` görünürdü. Mesajın önceki bir denemesi belirsizse işaret kalır.
 
 **429'da neden bütün kanal:** Sınırı koyan provider'a başka mesajlarla yüklenmemek için. `channels.paused_until` veritabanında olduğundan bütün worker'lar uyar. Yeni süre öncekinden kısaysa bekleme kısalmaz. Alternatif yalnızca o mesajı bekletmekti; daha hızlı ama provider'ı zorlamayı sürdürürdü. 429 yazıldığı sırada yolda olan istekler yine de varır.
 
