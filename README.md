@@ -219,6 +219,7 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır. Gönderimle ilgili olanl
 - **Rakamsız indirim ifadeleri yakalanmaz.** Mesaj "yarı fiyatına" veya "iki kat indirim" derse bu, brief'teki oranla karşılaştırılmaz.
 - "%30 veya 50" ve "%20-30-40" yazımlarında son sayı oran olarak tanınmaz.
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.
+- Mesaj onaylanan adrese gider. Kişi onaydan sonra telefonunu veya email'ini değiştirirse mesaj eski adrese gider; numara başkasına geçtiyse mesajı o kişi alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.
 - Provider'a çıkmış istek, izin geri çekilse de durdurulamaz.
 - Email düz metindir, HTML desteklenmez.

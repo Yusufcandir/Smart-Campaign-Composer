@@ -81,14 +81,20 @@ Mock provider anahtar kontrolü ile kabulü tek kilit altında yapar. Aynı anah
 |---|---|---|
 | HTTP toplam süresi | 5 sn, mesajı alma anından başlar | Normal gecikmeye yer bırakır, takılan isteği keser |
 | Lease (`lease_until`) | 15 sn | HTTP süresinin üç katı; çalışan worker'ın işi elinden alınmaz |
-| Slot, normal bitiş | Yanıttan 1 sn sonra boşalır | Bkz. karar 7 |
+| Slot, normal bitiş | Sonuçtan 1 sn sonra boşalır, istek hiç çıkmadıysa da | Bkz. karar 7 |
+| Sonucu yazma | 2 sn, HTTP süresinden ve kapanma sinyalinden bağımsız | Süresi biten isteğin veya kapanan worker'ın sonucu kaybolmasın |
+| Sonuç, 1 sn bekleme ve slotu boşaltma | Toplam 3 sn, kapanma sinyalinden bağımsız | 5 sn'lik HTTP süresiyle birlikte 8 sn eder, Docker'ın 10 saniyelik sınırına sığar |
 | Slot, çökme | Lease ile birlikte, alındıktan 15 sn sonra boşalır | Ayrı bir temizlik işi gerekmez |
 
-Slot ve mesaj aynı transaction'da alınır, sonuç ve slotun boşalması da aynı transaction'da yazılır. Lease süresi dolan `sending` satırını başka bir worker alır ve `maybe_accepted` işaretini koyar.
+Slot ve mesaj aynı transaction'da alınır. Sonuç hemen yazılır, slot 1 saniye sonra ayrı bir sorguyla boşaltılır. Worker arada ölürse veya boşaltma yazılamazsa slot lease ile boşalır. Lease süresi dolan `sending` satırını başka bir worker alır ve `maybe_accepted` işaretini koyar.
 
 Her almada `claim_no` artar. Sonuç yalnızca `claim_no` hâlâ aynıysa yazılır; donup geç uyanan worker yeni sonucu ezemez.
 
 Slot satırı da sahibini (`message_id`, `claim_no`) tutar ve yalnızca bu ikisi eşleşirse boşaltılır. Böylece 15 saniyeden sonra uyanan worker, artık başka bir denemeye ait olan slotu boşaltamaz.
+
+Lease'i ve son gönderim süresi dolanları ayrı bir temizlik sorgusu kapatır. Alma sorgusu temizliği beklemez, süresi dolan mesajı kendisi de seçmez.
+
+Alma ve temizlik satırları `FOR UPDATE SKIP LOCKED` ile kilitler: başka bir worker'ın elindeki satır beklenmez, atlanır.
 
 Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına bakar, dolduysa göndermez. Bu kontrol ile gönderim arasında donarsa istek yine çıkabilir: anahtar sayesinde ikinci mesaj oluşmaz, ama o istek hız sınırının dışında kalır.
 
@@ -106,15 +112,44 @@ Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına ba
 
 **Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
 
-Süreler veritabanı saatine göre ölçülür (`clock_timestamp()`), worker saatlerine güvenilmez.
+Mesajlar tek tek değil, boş slot sayısı kadar toplu alınır. **Alternatif** tek tek almaktı: sorgu daha basit olurdu, ama her mesaj ayrı bir sorgu ve transaction isterdi. **Bedel:** Bir worker mesaj alırken kanalın bütün boş slotlarını kısa süre kilitler, o sırada soran diğer worker mesaj alamaz ve yeniden sorar.
+
+### 1 saniye monotonik saatle beklenir
+
+Slotun 1 saniyelik beklemesini veritabanı değil, isteği gönderen worker Go'nun monotonik saatiyle ölçer. Bu sırada slot lease ile dolu kalır. Süre dolunca worker slotu `free_at = '-infinity'` yaparak boşaltır; saat geri atlasa da slot boş görünür.
+
+**Neden:** Duvar saati ileri atlayabilir. Docker Desktop'ta PostgreSQL saatinin yaklaşık 32 saniyede bir 2,4 saniye ileri atladığı, bir kez de 1,07 saniye geri gittiği ölçüldü. İlk yazımda `free_at` "şimdi + 1 saniye" idi: atlama anında dinlenen bütün slotlar birden boşaldı ve 12 worker'la 1 saniyede 200 istek görüldü. Aynı ölçümde yeni kod, saat üç kez atladığı halde hiçbir saniyede 100'ü geçmedi.
+
+**Alternatif:** Duvar saatinde kalıp beklemeyi uzatmak. Atlama ne kadar büyükse o kadar uzatmak gerekirdi, hız düşerdi ve sınır yine garanti olmazdı.
+
+**Bedel:** Her sonuç için ikinci bir sorgu gerekir ve worker'daki iş 1 saniye daha uzun sürer. Havuz buna yetiyor: 4 bağlantı ve kanal başına 87 mesaj/sn ile iki sorgu ve bağlantı beklemesi 1 saniyeye ortanca 37 ms, en çok 101 ms ekledi. Bu yüzden boşaltmalar toplu yazılmaz. 1 saniyelik beklemede ölen worker'ın slotu lease dolana kadar boş yere bekler.
+
+### Kalan sınır: lease duvar saatiyle ölçülür
+
+Lease'i başka worker'lar da görmelidir, bu yüzden veritabanı saatine bağlıdır. Saat bir deneme sürerken aşağıdaki paydan fazla ileri atlarsa, çalışan worker'ın mesajı ve slotu başka bir worker'a geçebilir.
+
+| | En geç ne zaman biter | 15 sn'lik lease'in payı |
+|---|---|---|
+| Mesaj, sonucu yazılana kadar | 5 sn HTTP + 2 sn yazma = 7 sn | 8 sn |
+| Slot, 1 saniyelik bekleme bitene kadar | 5 sn HTTP + 1 sn bekleme = 6 sn | 9 sn |
+
+Ölçülen 2,4 saniyelik atlama bu payların içindedir. Pay aşılırsa mesaj aynı anahtarla yeniden gider, provider ikinci mesaj oluşturmaz; ama o anda saniyede 100 sınırı aşılabilir. Lease'i uzatmak payı büyütür, ölen worker'ın mesajını ve slotunu da o kadar geç kurtarır.
+
+Tekrar beklemesi ve son gönderim süresi de duvar saatiyle ölçülür. Atlama onları birkaç saniye kaydırır, hız sınırını etkilemez.
+
+Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karşılaştırması `now()` ile yapılır, çünkü `clock_timestamp()` indeksle aranamaz.
 
 ## 8. Retry ve 429
 
 | Durum | Davranış | Deneme hakkı |
 |---|---|---|
 | 5xx, zaman aşımı, kopan bağlantı, çökme | Üstel bekleme ve rastgele sapma ile tekrar | Düşer, en fazla 5 |
+| Bağlantı hiç kurulamadı | Aynı şekilde tekrar, ama mesajın gitmediği kesindir: `maybe_accepted` konmaz | Düşer, en fazla 5 |
+| İstek hiç çıkmadı (süre alırken doldu veya worker kapanıyor) | Beklemeden kuyruğa döner | Düşmez |
 | 429 | Bütün kanal bekler | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
+
+**Bağlantı kurulamayınca neden belirsiz sayılmıyor:** İstek provider'a hiç ulaşmamıştır, mesaj sonunda `failed` olabilir. Alternatif bunu da belirsiz saymaktı; provider kapalıyken bütün mesajlar `uncertain` görünürdü. Mesajın önceki bir denemesi belirsizse işaret kalır.
 
 **429'da neden bütün kanal:** Sınırı koyan provider'a başka mesajlarla yüklenmemek için. `channels.paused_until` veritabanında olduğundan bütün worker'lar uyar. Yeni süre öncekinden kısaysa bekleme kısalmaz. Alternatif yalnızca o mesajı bekletmekti; daha hızlı ama provider'ı zorlamayı sürdürürdü. 429 yazıldığı sırada yolda olan istekler yine de varır.
 
@@ -226,6 +261,8 @@ Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınır
 ## 10. İzinler ve kitle
 
 - Kitle onay anında sabitlenir. İzin her denemeden hemen önce, mesajın alındığı transaction'da yeniden kontrol edilir.
+- İzni geri çekilen mesajı alma sorgusu atlar, temizlik kapatır. Slot harcamaz ve çoğu kişinin izni geri çekilse bile arkasındaki mesajları bekletmez.
+- Mesaj onaylanan adrese gider, kişinin telefonu veya email'i sonradan değişse de. Alternatif adresi değişene göndermemekti; numara başkasına geçtiyse daha güvenli olurdu, ama onaylanan kitle sonradan küçülürdü.
 - Önceki denemesi belirsiz olan mesaj, izin geri çekildiyse tekrar denenmez ve `uncertain` olur. İlk deneme ulaşmadıysa tekrar denemek izinsiz gönderim olurdu.
 - Kanal izni LLM kuralının parçası değildir, her zaman backend uygular.
 
