@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -177,7 +178,8 @@ func saved(t *testing.T, pool *pgxpool.Pool) (p previewResponse) {
 	return p
 }
 
-// Metin üretilirken izin değişirse kayıt gösterilen sayıyı taşır, önizleme de değişikliği bildirir.
+// Metin üretilirken izin değişirse kayıt gösterilen sayıyı taşır, önizleme
+// değişikliği bildirir ve onay reddedilir.
 func TestConsentChangeDuringGeneration(t *testing.T) {
 	for _, change := range []bool{false, true} {
 		pool := dbtest.New(t)
@@ -219,6 +221,21 @@ func TestConsentChangeDuringGeneration(t *testing.T) {
 		}
 		if got.Preview.Recipients != today || got.Preview.SMS.Recipients != shown.SMSRecipients {
 			t.Errorf("bugün %d kişi olmalı: %+v", today, got.Preview)
+		}
+
+		req := httptest.NewRequest("POST", "/", strings.NewReader(`{"version_id": 1}`))
+		req.SetPathValue("id", "1")
+		rec := httptest.NewRecorder()
+		campaign.Approve(pool)(rec, req)
+		var messages int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM messages`).Scan(&messages); err != nil {
+			t.Fatal(err)
+		}
+		if !change && (rec.Code != 200 || messages != shown.SMSRecipients+shown.EmailRecipients) {
+			t.Errorf("onay = %d, %d mesaj", rec.Code, messages)
+		}
+		if change && (rec.Code != 409 || messages != 0 || !strings.Contains(rec.Body.String(), fmt.Sprintf(`"recipients":%d`, today))) {
+			t.Errorf("onay = %d %s, %d mesaj", rec.Code, rec.Body, messages)
 		}
 	}
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
-const maxEditBody = 64 << 10
+const maxBody = 64 << 10
 
 // edit pazarlamacının değiştirebildiği her şeydir. nil olan kanal kapatılır.
 type edit struct {
@@ -70,18 +70,13 @@ func Edit(pool *pgxpool.Pool) http.HandlerFunc {
 
 func save(ctx context.Context, pool *pgxpool.Pool, id int64, e *edit) (c *campaignResponse, err error) {
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var approved bool
-		err := tx.QueryRow(ctx, `SELECT approved_version_id IS NOT NULL FROM campaigns WHERE id = $1 FOR UPDATE`, id).Scan(&approved)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNotFound
-		}
+		approvedVersion, err := lock(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if approved {
+		if approvedVersion != nil {
 			return errApproved
 		}
-		// Ayrı sorgu şart: kilitle aynı sorguda okunsaydı kilit beklenirken eklenen versiyon görülmezdi.
 		v, err := latest(ctx, tx, id)
 		if err != nil {
 			return err
@@ -101,10 +96,21 @@ func save(ctx context.Context, pool *pgxpool.Pool, id int64, e *edit) (c *campai
 		if err := v.insert(ctx, tx, recipients); err != nil {
 			return err
 		}
-		c, err = v.response(recipients)
+		p, err := v.preview(recipients)
+		c = v.response(nil, p)
 		return err
 	})
 	return c, err
+}
+
+// lock kampanyayı transaction bitene kadar kilitler ve onaylanan versiyonu döner, onay yoksa nil.
+// Gerisi ayrı sorgularla okunmalı: aynı sorguda okunsaydı kilit beklenirken yazılanlar görülmezdi.
+func lock(ctx context.Context, tx pgx.Tx, id int64) (approvedVersion *int64, err error) {
+	err = tx.QueryRow(ctx, `SELECT approved_version_id FROM campaigns WHERE id = $1 FOR UPDATE`, id).Scan(&approvedVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNotFound
+	}
+	return approvedVersion, err
 }
 
 // apply düzenlemeyi versiyona uygular. Kapatılan kanalın metni durur. Uzunluk burada
@@ -131,19 +137,12 @@ func (v *version) apply(e *edit) error {
 	}
 	if len(invalid) > 0 {
 		return &requestError{http.StatusUnprocessableEntity,
-			errorResponse{"invalid_content", "Metin kaydedilmedi, düzeltilmesi gereken alanlar var.", invalid}}
+			errorResponse{Code: "invalid_content", Message: "Metin kaydedilmedi, düzeltilmesi gereken alanlar var.", Fields: invalid}}
 	}
 	return nil
 }
 
 func readEdit(w http.ResponseWriter, r *http.Request) (*edit, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEditBody))
-	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
-		return nil, errTooLarge
-	}
-	if err != nil || !utf8.Valid(body) { // yoksa Türkçe harfler sessizce bozulurdu
-		return nil, errFormat
-	}
 	// RawMessage alanın hiç yazılmamasını null'dan ayırır: yazılmayan alan boş kalır ve aşağıda
 	// JSON sayılmaz. Unutulan kanal sessizce kapanmamalı.
 	var req struct {
@@ -151,7 +150,10 @@ func readEdit(w http.ResponseWriter, r *http.Request) (*edit, error) {
 		SMS           json.RawMessage `json:"sms"`
 		Email         json.RawMessage `json:"email"`
 	}
-	if strict(body, &req) != nil || req.BaseVersionID == nil {
+	if err := readJSON(w, r, &req, errFormat); err != nil {
+		return nil, err
+	}
+	if req.BaseVersionID == nil {
 		return nil, errFormat
 	}
 	e := edit{base: *req.BaseVersionID}
@@ -160,6 +162,18 @@ func readEdit(w http.ResponseWriter, r *http.Request) (*edit, error) {
 		return nil, errFormat
 	}
 	return &e, nil
+}
+
+// readJSON istek gövdesini okur; biçimi yanlışsa format hatasını döner.
+func readJSON(w http.ResponseWriter, r *http.Request, v any, format *requestError) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+		return errTooLarge
+	}
+	if err != nil || !utf8.Valid(body) || strict(body, v) != nil { // UTF-8 değilse Türkçe harfler sessizce bozulurdu
+		return format
+	}
+	return nil
 }
 
 // strict tek bir JSON değeri okur, bilinmeyen alanı reddeder.

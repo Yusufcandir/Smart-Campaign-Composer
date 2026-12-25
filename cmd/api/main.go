@@ -55,7 +55,7 @@ func run() error {
 		return err
 	}
 	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), generate.Handler(ctx, generator),
-		campaign.Get(pool), campaign.Edit(pool)))
+		campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool)))
 }
 
 // newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
@@ -73,11 +73,12 @@ func newLLM(key, model string) (client llm.Client, name string) {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(health, generate, getCampaign, editCampaign http.HandlerFunc) http.Handler {
+func routes(health, generate, getCampaign, editCampaign, approveCampaign http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("POST /api/generate", generate)
 	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/versions", editCampaign)
+	mux.HandleFunc("POST /api/campaigns/{id}/approve", approveCampaign)
 	return http.NewCrossOriginProtection().Handler(mux)
 }

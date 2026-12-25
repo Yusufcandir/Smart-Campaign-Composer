@@ -43,13 +43,15 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		{"başka siteden health check", "GET", "/healthz", map[string]string{"Sec-Fetch-Site": "cross-site"}, 200},
 		{"başka siteden düzenleme", "POST", "/api/campaigns/1/versions", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
 		{"düzenleme", "POST", "/api/campaigns/1/versions", nil, 200},
+		{"başka siteden onay", "POST", "/api/campaigns/1/approve", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
+		{"onay", "POST", "/api/campaigns/1/approve", nil, 200},
 		{"kampanya okuma", "GET", "/api/campaigns/1", nil, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
 			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
-				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
+				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {
 				req.Header.Set(name, value)

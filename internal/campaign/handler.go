@@ -17,10 +17,11 @@ import (
 
 type (
 	campaignResponse struct {
-		ID      int64           `json:"id"`
-		Brief   string          `json:"brief"`
-		Version versionResponse `json:"version"`
-		Preview *preview        `json:"preview"`
+		ID       int64             `json:"id"`
+		Brief    string            `json:"brief"`
+		Approved *approvalResponse `json:"approved"` // onaylanmadıysa null
+		Version  versionResponse   `json:"version"`
+		Preview  *preview          `json:"preview"` // onaylandıysa null, bugünkü kitle artık sonucu etkilemez
 	}
 	versionResponse struct {
 		ID         int64         `json:"id"`
@@ -43,10 +44,14 @@ type (
 		Code    string            `json:"code"`
 		Message string            `json:"message"`
 		Fields  map[string]string `json:"fields,omitempty"` // geçersiz alan ve sorunu
+
+		Recipients *int     `json:"recipients,omitempty"` // kitle değiştiyse bugünkü kişi sayısı
+		Blockers   []string `json:"blockers,omitempty"`   // onayı engelleyen nedenler
 	}
 )
 
-// Get GET /api/campaigns/{id} isteğine son versiyonu ve bugünkü kitledeki önizlemesini döner.
+// Get GET /api/campaigns/{id} isteğine son versiyonu ve onay bilgisini döner. Onaylanmadıysa
+// bugünkü kitledeki önizlemesi de cevaptadır.
 func Get(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -64,29 +69,33 @@ func Get(pool *pgxpool.Pool) http.HandlerFunc {
 }
 
 func read(ctx context.Context, pool *pgxpool.Pool, id int64) (*campaignResponse, error) {
-	v, err := latest(ctx, pool, id)
+	// Onay önce okunur: onaylanmış kampanyaya yeni versiyon eklenemez, okunan ikili tutarlıdır.
+	approved, err := approval(ctx, pool, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	v, err := latest(ctx, pool, id)
+	if err != nil {
+		return nil, err
+	}
+	if approved != nil {
+		return v.response(approved, nil), nil
+	}
 	recipients, err := segment.Audience(ctx, pool, v.rule, v.asOf)
 	if err != nil {
 		return nil, err
 	}
-	return v.response(recipients)
+	p, err := v.preview(recipients)
+	return v.response(nil, p), err
 }
 
-// response versiyonu ve bu alıcılardaki önizlemesini döner.
-func (v *version) response(recipients []segment.Recipient) (*campaignResponse, error) {
-	p, err := v.preview(recipients)
-	if err != nil {
-		return nil, err
-	}
-	return &campaignResponse{v.campaignID, v.brief, versionResponse{
+func (v *version) response(approved *approvalResponse, p *preview) *campaignResponse {
+	return &campaignResponse{v.campaignID, v.brief, approved, versionResponse{
 		v.id, v.no, v.asOf.UTC(), v.recipients,
-		smsResponse{v.smsEnabled, v.sms}, emailResponse{v.emailEnabled, v.emailSubject, v.emailBody}}, p}, nil
+		smsResponse{v.smsEnabled, v.sms}, emailResponse{v.emailEnabled, v.emailSubject, v.emailBody}}, p}
 }
 
 // requestError pazarlamacıya olduğu gibi gösterilebilen hatadır.

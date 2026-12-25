@@ -138,7 +138,9 @@ Metin, segment veya kanal değişince ya da önizleme yenilenince değişmez bir
 | Versiyon eski | 409 |
 | Kitle, izin veya adres değişmiş; metinde geçen bir isim değişmiş | 409, yeni kişi sayısı ve yeniden onay |
 | Metinde geçmeyen isim veya kapalı kanalın adresi ya da izni değişmiş | Özet aynı kalır, onay sürer |
-| Aynı onay tekrar gelmiş | İlk sonuç döner |
+| Aynı versiyonun onayı tekrar gelmiş | İlk sonuç döner: aynı mesaj sayısı ve `approved_at` |
+| Kampanya başka bir versiyonla onaylanmış | 409; ilk sonuç dönseydi pazarlamacı gönderdiği versiyonun onaylandığını sanabilirdi |
+| Sınırı aşan metin var veya ulaşılabilen kimse yok | 422 ve engeller; önizlemeyle aynı kod hesaplar |
 
 **Neden:** Tek kural daha anlaşılır. Alternatif, izin kaybı gibi azalmaları kabul edip devam etmekti.
 
@@ -187,14 +189,33 @@ Her alandan önce bayt uzunluğu 8 bayt (big-endian) olarak yazılır. Yoksa `ab
 
 Tek READ COMMITTED transaction:
 
-1. Kampanya satırı `FOR UPDATE` ile kilitlenir. Onaylanmışsa ilk sonuç döner, versiyon eskiyse 409.
-2. Kitle, izinler ve isimler **tek SELECT** ile belleğe okunur.
-3. Metinler bu listeden üretilir, özet bu listeden hesaplanır.
-4. Özet aynıysa mesajlar **aynı listeden** yazılır, kampanya onaylanır.
+1. Kampanya satırı `FOR UPDATE` ile kilitlenir. Aynı versiyon onaylanmışsa ilk sonuç, başka bir versiyon onaylanmışsa 409 döner.
+2. Son versiyon ayrı bir sorguyla okunur, istekteki versiyon değilse 409.
+3. Kitle, izinler ve isimler **tek SELECT** ile belleğe okunur.
+4. Metinler bu listeden üretilir, özet ve engeller bu listeden hesaplanır. Özet farklıysa 409, engel varsa 422.
+5. Kampanya onaylanır, mesajlar **aynı listeden** `COPY` ile yazılır. Hata olursa ikisi de geri alınır.
 
-Özet ve yazma ikinci bir sorguya dayanmadığı için farklı veri göremez. İkinci onay 1. adımda bekler, kilidi alınca onaylanmış kampanyayı görür. Yeni versiyon oluşturmak da aynı kilidi alır. `UNIQUE` kısıtı son güvencedir.
+Özet ve yazma ikinci bir sorguya dayanmadığı için farklı veri göremez. İkinci onay 1. adımda bekler, kilidi alınca onaylanmış kampanyayı görür. Mesaj sayısı da kilitten sonra ayrı sorguyla okunur; kilitle aynı sorguda okunsaydı bekleyen onay 0 mesaj sayardı. Yeni versiyon oluşturmak da aynı kilidi alır. `UNIQUE` kısıtı son güvencedir.
 
 **Alternatif:** REPEATABLE READ. Aynı görüntüyü sağlar, ama bekleyen ikinci onay serialization hatası (40001) alır ve transaction'ı baştan deneyen ek kod gerekir.
+
+**Bedel:** Bütün mesajlar tek istekte yazılır. Kendi bilgisayarımda, Docker içinde ölçülen onay süreleri:
+
+| Kitle | Mesaj | Ortanca | En uzun |
+|---|---|---|---|
+| Seed izinleriyle 2.811 kişi | 4.550 | 461 ms (8 onay) | 499 ms |
+| Herkes izinliyken 2.992 kişi | 5.808 | 581 ms (8 onay) | 588 ms |
+| Aynı kitle, 10.000 karakterlik email | 5.808 | 1.145 ms (3 onay) | 1.152 ms |
+
+3.000 kullanıcının 8'inin telefonu da email'i de yoktur. Tekrar gelen onay 5 ms sürer. Kitle yüz binlere çıkarsa mesajları arka planda yazmak gerekir.
+
+### Onaydan sonra önizleme
+
+Onaylanan kampanyada `preview` `null` olur, yerine `approved` gelir.
+
+**Neden:** Önizleme bugünkü kitleyi anlatır, gidecek mesajlar ise onayda sabitlenmiştir. İkisi birlikte gösterilseydi izin değiştiğinde onaylı kampanyada "onaylanamaz" yazardı.
+
+**Bedel:** Örnek metinler onaydan sonra cevapta yoktur.
 
 ### "Son N gün" penceresi
 

@@ -277,8 +277,8 @@ func waitForLocks(t *testing.T, pool *pgxpool.Pool, n int) {
 	}
 }
 
-// lock kampanya satırını tutar; iki istek aynı anda kilitte beklesin diye.
-func lock(t *testing.T, pool *pgxpool.Pool, id int64) pgx.Tx {
+// hold kampanya satırını tutar; iki istek aynı anda kilitte beklesin diye.
+func hold(t *testing.T, pool *pgxpool.Pool, id int64) pgx.Tx {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
@@ -294,7 +294,7 @@ func lock(t *testing.T, pool *pgxpool.Pool, id int64) pgx.Tx {
 func TestConcurrentEditsSaveOnlyOne(t *testing.T) {
 	pool, d := setup(t)
 	id, base := create(t, pool, d)
-	tx := lock(t, pool, id)
+	tx := hold(t, pool, id)
 	results := make(chan *httptest.ResponseRecorder, 2)
 	for _, sms := range []string{`{"body": "birinci"}`, `{"body": "ikinci"}`} {
 		go func() { results <- post(pool, id, request(base, sms, newEmail)) }()
@@ -314,23 +314,23 @@ func TestConcurrentEditsSaveOnlyOne(t *testing.T) {
 	}
 }
 
-const approve = `UPDATE campaigns SET approved_version_id = $1, approved_at = now() WHERE id = $2`
+const approveSQL = `UPDATE campaigns SET approved_version_id = $1, approved_at = now() WHERE id = $2`
 
 func TestApprovedCampaignCannotBeEdited(t *testing.T) {
 	pool, d := setup(t)
 	id, base := create(t, pool, d)
 	other, otherBase := create(t, pool, d)
-	if _, err := pool.Exec(t.Context(), approve, base, id); err != nil {
+	if _, err := pool.Exec(t.Context(), approveSQL, base, id); err != nil {
 		t.Fatal(err)
 	}
 	wantError(t, post(pool, id, request(base, newSMS, newEmail)), 409, "already_approved")
 
 	// Düzenleme kilitte beklerken onaylanırsa da reddedilir.
-	tx := lock(t, pool, other)
+	tx := hold(t, pool, other)
 	result := make(chan *httptest.ResponseRecorder, 1)
 	go func() { result <- post(pool, other, request(otherBase, newSMS, newEmail)) }()
 	waitForLocks(t, pool, 1)
-	if _, err := tx.Exec(t.Context(), approve, otherBase, other); err != nil {
+	if _, err := tx.Exec(t.Context(), approveSQL, otherBase, other); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
