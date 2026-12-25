@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/service"
@@ -20,7 +21,8 @@ import (
 
 func generator(client llm.Client) *Generator {
 	return &Generator{Client: client, Model: "test",
-		Audience: func(context.Context, *segment.Rule) ([]segment.Recipient, error) { return people, nil }}
+		Audience: func(context.Context, *segment.Rule, time.Time) ([]segment.Recipient, error) { return people, nil },
+		Save:     func(context.Context, campaign.Draft) (int64, int64, error) { return 7, 42, nil }}
 }
 
 func body(brief string) string {
@@ -90,7 +92,7 @@ func TestStreamFormat(t *testing.T) {
 	}
 	if !strings.HasPrefix(got, "event: start\ndata: {\"model\":\"test\"}\n\nevent: segment\n") ||
 		!strings.Contains(got, `"recipients":3,"sms_recipients":2,"email_recipients":2,"warnings":[]`) ||
-		!strings.Contains(got, "\nevent: content\n") || strings.Contains(got, "\nevent: error") {
+		!strings.Contains(got, "\nevent: content\ndata: {\"campaign_id\":7,\"version_id\":42,") || strings.Contains(got, "\nevent: error") {
 		t.Errorf("yanıt:\n%s", got)
 	}
 }

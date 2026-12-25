@@ -130,18 +130,43 @@ Süreler veritabanı saatine göre ölçülür (`clock_timestamp()`), worker saa
 
 ## 9. Onay, görülen versiyona bağlıdır
 
-Metin, segment veya kanal değişince ya da önizleme yenilenince değişmez bir `campaign_versions` satırı oluşur. Satır alıcıların, adreslerin ve kişiye özel metinlerin özetini (SHA-256) tutar. Onay isteği bu versiyonun kimliğini gönderir.
+Metin, segment veya kanal değişince ya da önizleme yenilenince değişmez bir `campaign_versions` satırı oluşur. Satır, gidecek mesajların özetini (SHA-256) tutar; içeriği aşağıda. Onay isteği bu versiyonun kimliğini gönderir.
 
 | Durum | Sonuç |
 |---|---|
 | Versiyon güncel, özet aynı | Mesajlar yazılır |
 | Versiyon eski | 409 |
-| Kitle, izin, adres veya isim değişmiş | 409, yeni kişi sayısı ve yeniden onay |
+| Kitle, izin veya adres değişmiş; metinde geçen bir isim değişmiş | 409, yeni kişi sayısı ve yeniden onay |
+| Metinde geçmeyen isim veya kapalı kanalın adresi ya da izni değişmiş | Özet aynı kalır, onay sürer |
 | Aynı onay tekrar gelmiş | İlk sonuç döner |
 
 **Neden:** Tek kural daha anlaşılır. Alternatif, izin kaybı gibi azalmaları kabul edip devam etmekti.
 
 **Bedel:** Verisi sık değişen bir sistemde sık sık yeniden onay ister.
+
+### Özetin içeriği
+
+Özet, versiyonun göndereceği mesajların tamamından hesaplanır. Sıra sabittir: alıcılar kullanıcı kimliğine göre küçükten büyüğe, bir kişide önce SMS sonra email. Her mesaj için şu beş alan sırayla girer:
+
+1. Kullanıcı kimliği (ondalık yazıyla)
+2. Kanal (`sms` veya `email`)
+3. Telefon veya email adresi
+4. Email konusu, isim yerleştirilmiş hâliyle; SMS'te boş
+5. Metin, isim yerleştirilmiş hâliyle
+
+Her alandan önce bayt uzunluğu 8 bayt (big-endian) olarak yazılır. Yoksa `ab` + `c` ile `a` + `bc` aynı özeti verirdi. Kapalı kanalın ve izni olmayan kişinin mesajı özete girmez.
+
+**Neden:** Özet yalnızca gidecek olanı anlatır. Müşteriye giden hiçbir şeyi değiştirmeyen bir fark yeniden onay istemez.
+
+**Alternatif:** Alanları ayırıcı bir karakterle birleştirmek. Metin o karakteri içerebilirdi.
+
+**Bedel:** Önizleme her açılışta bütün metinleri yeniden üretir. 3.000 kullanıcıda sorun değildir. İsim yerleştirme veya özet kodu değişirse eski taslaklar "kitle değişti" sayılır.
+
+### Önizlemenin iki kişi sayısı
+
+`version.recipients` kaydedildiği andaki, `preview` içindeki sayılar bugünkü kitledir. Özet farklıysa `preview.current` ve `preview.approvable` `false` olur, `blockers` bunu cümleyle söyler.
+
+**Neden:** Yalnızca eski sayıyı göstermek güncel olmayan bir kitleyi doğruymuş gibi sunardı; yalnızca yenisini göstermek değişikliği saklardı.
 
 ### Aynı veri görüntüsü ve eşzamanlı onaylar
 
@@ -211,7 +236,7 @@ Seed'de "en fazla 500 TL", en az bir alışverişi olan 124 kişiyi seçiyor. Hi
 
 | Hesap | Nasıl sayılır | Sonuç |
 |---|---|---|
-| Karakter sınırı | UTF-16 birimi. `€` 1, çoğu emoji 2 | SMS 160'ı, email konusu 80'i aşarsa onay engellenir |
+| Karakter sınırı | UTF-16 birimi. `€` 1, çoğu emoji 2 | SMS 160'ı, email konusu 80'i, email gövdesi 10.000'i aşarsa onay engellenir |
 | SMS parça sayısı, GSM | Uzantı karakterleri (`€ [ ] { } \ ~ ^ \|`) 2, diğerleri 1 yer | Tek parça 160, çok parçada parça başına 153 yer |
 | SMS parça sayısı, UCS-2 | UTF-16 birimi | Tek parça 70, çok parçada parça başına 67 birim |
 
@@ -221,6 +246,10 @@ Seed'de "en fazla 500 TL", en az bir alışverişi olan 124 kişiyi seçiyor. Hi
 - Metin gerçek kitlenin tamamıyla denenir. Sınırı aşan alıcı varsa onay engellenir, sayısı ve en uzun örnek gösterilir. Kontrol edilen metin gönderilen metindir.
 - SMS, email konusu ve email gövdesi boş olamaz. Email konusunda satır sonu ve kontrol karakteri olamaz. SMS ve email gövdesinde kontrol karakterlerinden yalnızca satır sonu ve sekme olabilir; PostgreSQL NUL içeren metni kaydetmez, hata kayıt sırasında değil doğrulamada çıkmalıdır.
 - Email gövdesi düz metindir, HTML desteklenmez.
+
+- Açık bir kanalda ulaşılabilen kimse yoksa yalnızca uyarı gösterilir, diğer kanal gönderilebilir. Açık kanalların toplamında kimse yoksa onay engellenir.
+
+**Email gövdesinde neden 10.000:** Her alıcının metni ayrı bir mesaj satırı olur. 64 KB'lık bir metin 3.000 kişide yaklaşık 190 MB yazardı. Bedeli, daha uzun bir bültenin gönderilememesidir.
 
 **Alternatifler:** 70 karakterlik tek parça zorunluluğu Türkçe metni çok kısaltır. Alıcıyı atlamak veya metni kesmek pazarlamacının onayladığından farklı bir sonuç doğurur.
 
@@ -432,6 +461,27 @@ Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez
 - İkinci deneme hata alırsa veya başka bir kuralı bozarsa ilk metin uyarıyla gösterilir.
 
 **Neden:** Uzun metni pazarlamacı elle kısaltabilir. Karar 12'ye göre onay o zamana kadar zaten engellidir.
+
+Email gövdesinin 10.000 karakterlik sınırı modele baştan söylenmez, yalnızca aşarsa ikinci denemede bildirilir. Üretilen gövdeler bundan çok kısadır; istek ve prompt gerçek Claude ile denenen hâlinde kaldı.
+
+### Üretimin kaydedilmesi
+
+Metin doğrulanınca, `content` olayından önce, kampanya ve ilk versiyonu tek SQL ifadesiyle yazılır. İki kanal da açık başlar. Olay `campaign_id` ve `version_id` taşır.
+
+- **Tek alıcı listesi:** `as_of`, kişi sayısı ve özet, `segment` olayında gösterilen listeden gelir; kayıtta kitle yeniden sorgulanmaz. Metin üretilirken izin değişirse önizleme bunu değişiklik olarak bildirir.
+- **`as_of` mikrosaniyeye kesilir.** PostgreSQL daha hassasını saklamaz; kesilmeseydi pencerenin sınırındaki kişi kayıttan sonra kitleden çıkabilirdi.
+- **Uyarılar:** Modelin kitlede kullanmadığını bildirdiği istekler `segment_warnings` sütununda saklanır, çünkü yeniden hesaplanamaz. Uzunluk ve oran uyarıları saklanmaz, her önizlemede metinden ve bugünkü kitleden hesaplanır.
+
+| Durum | Sonuç |
+|---|---|
+| Sayfa üretim sırasında kapanır | Kaydedilmez |
+| Sayfa kayıt sırasında veya hemen sonra kapanır | Onaysız taslak kalabilir, mesaj gitmez |
+| Sunucu kapanırken metin hazırdır | Kaydedilir, kayıt en çok 5 saniye bekler |
+| Kayıt başarısız olur | `error` olayı gelir, metin kaybolur |
+
+**Neden backend kaydeder:** Tarayıcı kaydetseydi segment kuralı güvenilmeyen girdi olarak geri dönerdi.
+
+**Alternatif:** Kayıt başarısızsa metni yine göstermek. Onaylanamayan bir ekran oluşurdu.
 
 ### Mock LLM
 

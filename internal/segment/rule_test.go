@@ -54,6 +54,7 @@ func TestParseRejectsInvalidOutput(t *testing.T) {
 		{"unsupported kind eksik", unsupported(exampleBrief, `{"text": "a"}`), "kind alanı eksik"},
 		{"unsupported bilinmeyen kind", unsupported(exampleBrief, `{"kind": "tone", "text": "a"}`), "audience, send_time veya content"},
 		{"unsupported kind null", unsupported(exampleBrief, `{"kind": null, "text": "a"}`), "kind alanının tipi"},
+		{"unsupported NUL", unsupported(exampleBrief, `{"kind": "content", "text": "a\u0000"}`), "NUL içermemeli"},
 		{"unsupported boş metin", unsupported(exampleBrief, `{"kind": "content", "text": " "}`), "1-200 karakter"},
 		{"unsupported 11 istek", unsupported(exampleBrief, `{"kind": "content", "text": "a"}`+strings.Repeat(`,{"kind": "content", "text": "a"}`, 10)), "en fazla 10"},
 		{"koşul eksik", `{"segment": {"cities": null, "cart": null, "purchase": null}, "unsupported": []}`, "total_spend alanı eksik"},

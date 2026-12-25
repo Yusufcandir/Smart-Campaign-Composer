@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Kampanya kaydı, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor. Metin düzenleme, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -78,7 +78,7 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | `POST /api/generate` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | `POST /api/generate`, `GET /api/campaigns/{id}` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
@@ -107,12 +107,31 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 | `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı; kitle seçiminde kullanılmayan istekler varsa uyarı |
 | `text` | Bir alanın taslağına eklenecek parça |
 | `reset` | Taslak silinmeli, yeniden deneniyor; nedeni içinde |
-| `content` | Doğrulanmış son metinler ve uyarılar. Taslağın yerine geçer |
+| `content` | Doğrulanmış son metinler, uyarılar ve kaydedilen kampanyanın kimliği (`campaign_id`, `version_id`). Taslağın yerine geçer |
 | `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir |
 
 Son olay her zaman `content` veya `error`'dur; ikisi de gelmeden biten akış bağlantının koptuğunu gösterir.
 
 **Mock LLM** yalnızca hazır brief'lerle çalışır. Listeyi görmek için başka bir brief gönder.
+
+### Kampanya önizlemesi
+
+Başarılı üretim kaydedilir; yarıda kalan veya başarısız olan kaydedilmez. Kaydı ve önizlemesini okumak için:
+
+```sh
+curl http://localhost:8080/api/campaigns/1
+```
+
+| Alan | Anlamı |
+|---|---|
+| `version` | Kaydedilen metinler, kitlenin hesaplandığı an ve o andaki kişi sayısı |
+| `preview.recipients`, `messages`, `sms`, `email` | **Bugünkü** kitlede kişi ve mesaj sayısı, en uzun metin, sınırı aşan kişi, yedek hitap görecek kişi, SMS parça sayısı |
+| `preview.examples` | Her kanal için ilk alıcının metni, en uzun metin ve varsa yedek hitaplı metin |
+| `preview.current` | `false` ise kitle kayıttan sonra değişmiştir |
+| `preview.warnings` | Dikkat edilmesi gerekenler |
+| `preview.blockers`, `approvable` | Kampanyanın onaylanmasına engel olan durumlar; yoksa `approvable` `true` olur. Onayın kendisi henüz yok |
+
+Kampanya yoksa 404 döner. Telefon ve email adresleri cevapta bulunmaz, örnek metinlerde isim geçer.
 
 ### Mock provider
 
@@ -158,4 +177,6 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır. Bir kısmının özelli�
 - Yedek hitap sabittir ("Değerli Müşterimiz") ve her cümleye uymayabilir. 50 karakterden uzun isimlerin yerine de o yazılır.
 - SMS parça sayısı tahmindir; operatör farklı bir kodlama kullanabilir.
 - Başka sitelerden gelen istekler engellenir, ama DNS rebinding saldırısı (kötü niyetli bir alan adının bu bilgisayarı göstermesi) engellenmez.
+- Email gövdesi en fazla 10.000 karakter olabilir.
+- Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
 - Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

@@ -78,6 +78,19 @@ func Rates(text string) []string {
 	return found
 }
 
+// MissingRates brief'te olup metinde geçmeyen her oran için bir uyarı döner. Brief'teki her
+// yüzde indirim olmayabilir, bu yüzden hata değildir. where uyarıdaki yerdir: "SMS metninde".
+func MissingRates(brief, where, text string) []string {
+	var warnings []string
+	found := Rates(text)
+	for _, rate := range Rates(brief) {
+		if !slices.Contains(found, rate) {
+			warnings = append(warnings, "Brief'teki %"+rate+" oranı "+where+" yok.")
+		}
+	}
+	return warnings
+}
+
 // parseAmount "12,5" veya "otuz beş" gibi bir sayıyı okur. Okuyamazsa 0 döner.
 func parseAmount(amount string) float64 {
 	if value, err := strconv.ParseFloat(strings.Replace(amount, ",", ".", 1), 64); err == nil {

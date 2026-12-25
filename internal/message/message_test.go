@@ -133,7 +133,8 @@ func TestLimitsApplyAfterName(t *testing.T) {
 		{SMS, 158, 1},
 		{EmailSubject, 77, 0}, // Ali ile tam 80
 		{EmailSubject, 78, 1},
-		{EmailBody, 5000, 0},
+		{EmailBody, 9997, 0}, // Ali ile tam 10.000
+		{EmailBody, 9998, 1},
 	} {
 		template := "{{first_name}}" + strings.Repeat(" ş", tt.fixed/2) + strings.Repeat("!", tt.fixed%2)
 		p, err := tt.field.Preview(template, []string{"Ali", "Al"})

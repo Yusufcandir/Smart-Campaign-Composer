@@ -18,14 +18,14 @@ const (
 // Field mesajın pazarlamacının düzenleyebildiği bir alanıdır.
 type Field struct {
 	name       string
-	limit      int // UTF-16 birimi, 0 ise sınır yok
+	limit      int // UTF-16 birimi
 	singleLine bool
 }
 
 var (
 	SMS          = Field{name: "SMS metni", limit: 160}
 	EmailSubject = Field{name: "Email konusu", limit: 80, singleLine: true}
-	EmailBody    = Field{name: "Email gövdesi"}
+	EmailBody    = Field{name: "Email gövdesi", limit: 10_000}
 )
 
 var anyVariable = regexp.MustCompile(`\{\{[^{}]*\}\}`)

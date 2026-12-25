@@ -52,15 +52,8 @@ func parseContent(brief, output string) (*contentEvent, error) {
 		return nil, &invalidError{problem: strings.Join(problems, ". ")}
 	}
 
-	// Brief'teki her yüzde indirim olmayabilir, bu yüzden eksik oran yalnızca uyarıdır.
-	for _, rate := range allowedRates {
-		if !slices.Contains(message.Rates(c.SMS), rate) {
-			c.Warnings = append(c.Warnings, "Brief'teki %"+rate+" oranı SMS metninde yok.")
-		}
-		if !slices.Contains(message.Rates(email), rate) {
-			c.Warnings = append(c.Warnings, "Brief'teki %"+rate+" oranı email'de yok.")
-		}
-	}
+	c.Warnings = append(c.Warnings, message.MissingRates(brief, "SMS metninde", c.SMS)...)
+	c.Warnings = append(c.Warnings, message.MissingRates(brief, "email'de", email)...)
 	return c, nil
 }
 
@@ -86,11 +79,11 @@ func checkLength(c *contentEvent, req llm.Request, smsNames, emailNames []string
 		}
 		problems = append(problems, text)
 		if p, err := field.Preview(template, names); err == nil {
-			c.Warnings = append(c.Warnings, fmt.Sprintf("%s %d kişide %d karakter sınırını aşıyor, en uzunu %d karakter. Onaydan önce kısaltılmalı.",
-				name, p.OverLimit, limit.Max, message.Length(p.Longest)))
+			c.Warnings = append(c.Warnings, field.TooLong(p))
 		}
 	}
 	check("SMS metni", c.SMS, message.SMS, req.SMS, smsNames)
 	check("Email konusu", c.EmailSubject, message.EmailSubject, req.EmailSubject, emailNames)
+	check("Email gövdesi", c.EmailBody, message.EmailBody, message.EmailBody.Limit(emailNames), emailNames)
 	return excess, strings.Join(problems, ". ")
 }

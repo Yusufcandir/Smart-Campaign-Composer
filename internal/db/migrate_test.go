@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"testing"
 
@@ -41,6 +42,32 @@ func TestMigrateIsRepeatableAndCreatesSlots(t *testing.T) {
 		if n := count(t, pool, `SELECT count(*) FROM rate_slots WHERE channel = '`+channel+`'`); n != 100 {
 			t.Errorf("%s slot = %d, beklenen 100", channel, n)
 		}
+	}
+}
+
+// Yalnızca ilk migration'ı görmüş, içinde kampanya olan bir veritabanı veri kaybetmeden güncellenir.
+func TestMigrateKeepsOldData(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	first, err := os.ReadFile("migrations/0001_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`, string(first), fixture,
+		`CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+		 INSERT INTO schema_migrations (name) VALUES ('migrations/0001_schema.sql');`} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM campaign_versions WHERE segment_warnings = '{}' AND sms_body = 'metin'`); n != 2 {
+		t.Errorf("%d eski versiyon kaldı, beklenen 2", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM messages`); n != 1 {
+		t.Errorf("%d mesaj kaldı", n)
 	}
 }
 

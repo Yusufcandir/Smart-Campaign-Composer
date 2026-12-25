@@ -9,6 +9,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
@@ -18,6 +19,7 @@ const (
 	maxAttempts    = 2
 	segmentTimeout = 30 * time.Second
 	contentTimeout = 60 * time.Second
+	saveTimeout    = 5 * time.Second
 
 	// 429 ve 529'dan sonraki bekleme. SDK'nın kendi beklemesi retry ile birlikte kapalıdır.
 	busyWait    = 2 * time.Second  // retry-after yoksa
@@ -28,7 +30,8 @@ const (
 type Generator struct {
 	Client   llm.Client
 	Model    string // ekranda gösterilen ad
-	Audience func(context.Context, *segment.Rule) ([]segment.Recipient, error)
+	Audience func(ctx context.Context, rule *segment.Rule, asOf time.Time) ([]segment.Recipient, error)
+	Save     func(context.Context, campaign.Draft) (campaignID, versionID int64, err error)
 }
 
 // Tarayıcıya giden olayların verileri.
@@ -52,6 +55,8 @@ type (
 		Reason string `json:"reason"`
 	}
 	contentEvent struct {
+		CampaignID   int64    `json:"campaign_id"`
+		VersionID    int64    `json:"version_id"`
 		SMS          string   `json:"sms"`
 		EmailSubject string   `json:"email_subject"`
 		EmailBody    string   `json:"email_body"`
@@ -72,6 +77,7 @@ const (
 	errShutdown = userError("Sunucu kapanıyor. Biraz sonra yeniden deneyin.")
 	errNobody   = userError("Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin.")
 	errAudience = userError("Kitle hesaplanamadı. Yeniden deneyin.")
+	errSave     = userError("Kampanya kaydedilemedi. Brief'i yeniden gönderin.")
 )
 
 // invalidError çıktının kurallara uymadığını söyler. Metni modele geri verilir.
@@ -109,7 +115,10 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 		return err
 	}
 
-	recipients, err := g.Audience(ctx, rule)
+	// PostgreSQL mikrosaniye saklar. Daha hassas bir an kayıttan sonra değişir ve pencerenin
+	// sınırındaki kişi önizlemede kitleden çıkabilirdi.
+	asOf := time.Now().Truncate(time.Microsecond)
+	recipients, err := g.Audience(ctx, rule, asOf)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
@@ -139,6 +148,21 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 	content, err := g.content(ctx, brief, smsNames, emailNames, emit)
 	if err != nil {
 		return err
+	}
+
+	// Metin eldeyken gelen kapanma kaydı engellemez; sayfa kapandıysa sahipsiz taslak bırakılmaz.
+	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), errShutdown) {
+		return context.Cause(ctx)
+	}
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+	content.CampaignID, content.VersionID, err = g.Save(saveCtx, campaign.Draft{
+		Brief: brief, Rule: rule, SegmentWarnings: warnings, AsOf: asOf, Recipients: recipients,
+		SMS: content.SMS, EmailSubject: content.EmailSubject, EmailBody: content.EmailBody,
+	})
+	if err != nil {
+		slog.Error("campaign save failed", "error", campaign.ErrorKind(err))
+		return errSave
 	}
 	emit("content", content)
 	return nil
@@ -293,6 +317,8 @@ func kind(err error) string {
 		return "empty_audience"
 	case errors.Is(err, errAudience):
 		return "audience_query"
+	case errors.Is(err, errSave):
+		return "save"
 	case errors.As(err, &unsupported):
 		return "unsupported"
 	case errors.As(err, &unknown):

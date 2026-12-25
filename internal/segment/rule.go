@@ -277,8 +277,9 @@ func optionalInt(fields map[string]json.RawMessage, key string, limit int) (*int
 }
 
 func checkText(name, text string) error {
-	if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > maxUnsupportedText {
-		return fmt.Errorf("%s içindeki her metin 1-%d karakter olmalı", name, maxUnsupportedText)
+	// PostgreSQL NUL içeren metni kaydedemez.
+	if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > maxUnsupportedText || strings.ContainsRune(text, 0) {
+		return fmt.Errorf("%s içindeki her metin 1-%d karakter olmalı ve NUL içermemeli", name, maxUnsupportedText)
 	}
 	return nil
 }

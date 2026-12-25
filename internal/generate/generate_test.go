@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/dbtest"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
@@ -93,11 +94,7 @@ func person(name string, sms, email bool) segment.Recipient {
 var people = []segment.Recipient{person("Ali", true, true), person("", true, false), person("Muhammed Selahaddin Can", false, true)}
 
 func run(ctx context.Context, client llm.Client, audience []segment.Recipient) []event {
-	g := &Generator{Client: client, Model: "test",
-		Audience: func(context.Context, *segment.Rule) ([]segment.Recipient, error) { return audience, nil }}
-	var events []event
-	g.Run(ctx, brief, func(name string, data any) { events = append(events, event{name, data}) })
-	return events
+	return new(recorder).run(ctx, client, audience)
 }
 
 func names(events []event) string {
@@ -216,7 +213,7 @@ func TestEmptyAudienceStopsBeforeContent(t *testing.T) {
 }
 
 func TestAudienceErrorIsHidden(t *testing.T) {
-	g := &Generator{Client: contentScript(), Audience: func(context.Context, *segment.Rule) ([]segment.Recipient, error) {
+	g := &Generator{Client: contentScript(), Audience: func(context.Context, *segment.Rule, time.Time) ([]segment.Recipient, error) {
 		return nil, errors.New("password=gizli")
 	}}
 	var events []event
@@ -421,9 +418,10 @@ func TestMockExamplesWithSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &Generator{Client: llm.Mock{}, Model: llm.MockName,
-		Audience: func(ctx context.Context, rule *segment.Rule) ([]segment.Recipient, error) {
+		Audience: func(ctx context.Context, rule *segment.Rule, _ time.Time) ([]segment.Recipient, error) {
 			return segment.Audience(ctx, pool, rule, asOf)
-		}}
+		},
+		Save: func(context.Context, campaign.Draft) (int64, int64, error) { return 1, 1, nil }}
 	everyone, err := segment.Audience(t.Context(), pool, &segment.Rule{}, asOf)
 	if err != nil {
 		t.Fatal(err)

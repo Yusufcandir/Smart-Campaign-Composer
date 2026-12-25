@@ -1,5 +1,7 @@
 package message
 
+import "fmt"
+
 // Preview bir şablonun gerçek kitledeki sonucudur.
 type Preview struct {
 	OverLimit int    // sınırı aşan kişi sayısı; 0 değilse kampanya onaylanamaz
@@ -26,7 +28,7 @@ func (f Field) Preview(template string, firstNames []string) (*Preview, error) {
 		if Length(text) > Length(p.Longest) {
 			p.Longest = text
 		}
-		if f.limit > 0 && Length(text) > f.limit {
+		if Length(text) > f.limit {
 			p.OverLimit++
 		}
 		if _, fallback := displayName(firstName); fallback && usesName {
@@ -40,4 +42,10 @@ func (f Field) Preview(template string, firstNames []string) (*Preview, error) {
 		}
 	}
 	return p, nil
+}
+
+// TooLong sınırın kaç kişide aşıldığını pazarlamacıya anlatır.
+func (f Field) TooLong(p *Preview) string {
+	return fmt.Sprintf("%s %d kişide %d karakter sınırını aşıyor, en uzunu %d karakter. Onaydan önce kısaltılmalı.",
+		f.name, p.OverLimit, f.limit, Length(p.Longest))
 }

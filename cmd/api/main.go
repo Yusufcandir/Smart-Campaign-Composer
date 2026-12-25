@@ -1,4 +1,5 @@
-// Command api HTTP API'sidir: brief'ten kitle ve içerik üretir, sağlık durumunu bildirir.
+// Command api HTTP API'sidir: brief'ten kitle ve içerik üretip kampanya olarak kaydeder,
+// önizlemesini gösterir, sağlık durumunu bildirir.
 package main
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/generate"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
@@ -40,8 +42,11 @@ func run() error {
 	generator := &generate.Generator{
 		Client: client,
 		Model:  model,
-		Audience: func(ctx context.Context, rule *segment.Rule) ([]segment.Recipient, error) {
-			return segment.Audience(ctx, pool, rule, time.Now())
+		Audience: func(ctx context.Context, rule *segment.Rule, asOf time.Time) ([]segment.Recipient, error) {
+			return segment.Audience(ctx, pool, rule, asOf)
+		},
+		Save: func(ctx context.Context, d campaign.Draft) (int64, int64, error) {
+			return campaign.Create(ctx, pool, d)
 		},
 	}
 
@@ -49,7 +54,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), generate.Handler(ctx, generator)))
+	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), generate.Handler(ctx, generator), campaign.Get(pool)))
 }
 
 // newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
@@ -67,9 +72,10 @@ func newLLM(key, model string) (client llm.Client, name string) {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(health, generate http.HandlerFunc) http.Handler {
+func routes(health, generate, getCampaign http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("POST /api/generate", generate)
+	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	return http.NewCrossOriginProtection().Handler(mux)
 }

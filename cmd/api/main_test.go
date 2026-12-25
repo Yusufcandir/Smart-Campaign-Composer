@@ -41,11 +41,13 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		{"kendi sayfamız", "POST", "/api/generate", map[string]string{"Sec-Fetch-Site": "same-origin"}, 200},
 		{"curl", "POST", "/api/generate", nil, 200},
 		{"başka siteden health check", "GET", "/healthz", map[string]string{"Sec-Fetch-Site": "cross-site"}, 200},
+		{"kampanya okuma", "GET", "/api/campaigns/1", nil, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
-			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true })
+			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
+				func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {
 				req.Header.Set(name, value)
