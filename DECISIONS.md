@@ -93,7 +93,7 @@ Mock provider anahtar kontrolü ile kabulü tek kilit altında yapar. Aynı anah
 | Lease (`lease_until`) | 15 sn | HTTP süresinin üç katı; çalışan worker'ın işi elinden alınmaz |
 | Slot, normal bitiş | Sonuçtan 1 sn sonra boşalır, istek hiç çıkmadıysa da | Bkz. karar 7 |
 | Sonucu yazma | 2 sn, HTTP süresinden ve kapanma sinyalinden bağımsız | Süresi biten isteğin veya kapanan worker'ın sonucu kaybolmasın |
-| Sonuç, 1 sn bekleme ve slotu boşaltma | Toplam 3 sn, kapanma sinyalinden bağımsız | 5 sn'lik HTTP süresiyle birlikte 8 sn eder, Docker'ın 10 saniyelik sınırına sığar |
+| Sonuç, 1 sn bekleme ve slotu boşaltma | Toplam 3 sn, kapanma sinyalinden bağımsız | 5 sn'lik HTTP süresiyle birlikte 8 sn eder, compose'daki 10 saniyelik sınıra sığar |
 | Slot, çökme | Lease ile birlikte, alındıktan 15 sn sonra boşalır | Ayrı bir temizlik işi gerekmez |
 
 Slot ve mesaj aynı transaction'da alınır. Sonuç hemen yazılır, slot 1 saniye sonra ayrı bir sorguyla boşaltılır. Worker arada ölürse veya boşaltma yazılamazsa slot lease ile boşalır. Lease süresi dolan `sending` satırını başka bir worker alır ve `maybe_accepted` işaretini koyar.
@@ -105,6 +105,32 @@ Slot satırı da sahibini (`message_id`, `claim_no`) tutar ve yalnızca bu ikisi
 Lease'i ve son gönderim süresi dolanları ayrı bir temizlik sorgusu kapatır. Alma sorgusu temizliği beklemez, süresi dolan mesajı kendisi de seçmez.
 
 Alma ve temizlik satırları `FOR UPDATE SKIP LOCKED` ile kilitler: başka bir worker'ın elindeki satır beklenmez, atlanır.
+
+### Döngü
+
+SMS ve email ayrı döngülerde alınır; bir kanalın yavaş provider'ı diğerini bekletmez. Temizlik üçüncü bir döngüde saniyede bir çalışır.
+
+Her almadan sonra 50 ms beklenir. Kuyruk boş, slotlar dolu veya iş var, süre aynıdır. Ölçüm: boş kuyrukta worker başına saniyede yaklaşık 40 sorgu; üç worker ile 121 sorgu, worker başına %2'den az, PostgreSQL'de yaklaşık %12 CPU.
+
+**Neden 50 ms:** Boşalan slot en çok bu kadar boş bekler; 1 saniyelik slot beklemesinin yanında hıza etkisi küçüktür. **Alternatif** `LISTEN/NOTIFY` ile uyandırmaktı: boşta sorgu atılmazdı, ama açık tutulacak ayrı bir bağlantı gerekirdi ve boşalan slot için yine saat tutmak gerekirdi.
+
+Veritabanı hatasında döngü 1 saniye bekleyip sürer, provider hatasında mesaj kuyruğa döner; ikisi de worker'ı durdurmaz. Aynı hata türü log'a 30 saniyede en fazla bir satır yazılır, satırda aradaki hata sayısı vardır. **Bedel:** Hata bittiğinde ayrı bir "düzeldi" satırı yazılmaz ve son satırdan sonraki hataların sayısı bir sonraki hataya kadar görünmez.
+
+### Kapanma
+
+SIGTERM gelince yeni alma başlamaz. Süren alma sorgusu iptal edilmez: veritabanında tamamlanmış ama yanıtı okunmamış olsaydı, mesajları ve slotları 15 saniyelik lease'i beklerdi. Alınmış ama isteği çıkmamış mesaj deneme hakkı harcamadan kuyruğa döner. Yoldaki istekler ve sonuçların yazılması beklenir, veritabanı havuzu en son kapanır.
+
+| Sinyal ne zaman geldi | En kötü süre |
+|---|---|
+| Alma sorgusu sürerken | 2 sn alma + 3 sn sonuç, bekleme ve boşaltma = 5 sn |
+| İstek yoldayken | 5 sn (alma dahil) + 3 sn = 8 sn |
+| Temizlik sürerken | 2 sn, diğerleriyle aynı anda |
+
+En kötü toplam 8 saniyedir. Compose'da `worker` ve `api` için `stop_grace_period: 10s` yazar.
+
+**Neden açıkça yazılıyor:** Docker'ın varsayılanı 10 saniye sanılıyordu. Docker 29.10.2'de ayar yazılmadan 3 saniye ölçüldü: yük altındaki worker altı denemenin altısında yarıda öldürüldü (çıkış kodu 137). `10s` yazınca aynı yükte işini bitirip 0 ile çıktı. **Alternatif** süreleri 3 saniyeye sığdırmaktı; normal gecikmeye yer kalmazdı, daha çok mesaj belirsiz sayılırdı.
+
+`docker stop -t 3` gibi daha kısa bir süre elle verilirse worker yine yarıda ölür. Mesaj kaybolmaz, yarım kalanları lease dolunca başka bir worker alır. Compose'da worker provider'a bağlıdır; `docker compose down` önce worker'ı durdurur, yoldaki isteklerin yanıtı gelebilir.
 
 Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına bakar, dolduysa göndermez. Bu kontrol ile gönderim arasında donarsa istek yine çıkabilir: anahtar sayesinde ikinci mesaj oluşmaz, ama o istek hız sınırının dışında kalır.
 
@@ -120,7 +146,7 @@ Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına ba
 | Token bucket (100 hız, 100 birikim) | 200 |
 | 10 ms sabit aralık | Çıkışta 100, ağ gecikmesiyle varışta aşabilir |
 
-**Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
+**Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Mock'un varsayılan hata oranlarıyla ve üç worker'la ölçülen hız kanal başına yaklaşık 74 mesaj/sn: tekrarlar da slot harcar, zaman aşımına uğrayan istek slotu 6 saniye tutar. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
 
 Mesajlar tek tek değil, boş slot sayısı kadar toplu alınır. **Alternatif** tek tek almaktı: sorgu daha basit olurdu, ama her mesaj ayrı bir sorgu ve transaction isterdi. **Bedel:** Bir worker mesaj alırken kanalın bütün boş slotlarını kısa süre kilitler, o sırada soran diğer worker mesaj alamaz ve yeniden sorar.
 
@@ -159,6 +185,8 @@ Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karş�
 | 429 | Bütün kanal bekler | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
 
+**Bugün yazılmış olan:** 5 deneme sınırı, üstel bekleme ve 429'da kanalı durdurma henüz yok. Tekrar denenecek her mesaj, 429 alan dahil, 5 saniye sonra yeniden sıraya girer ve son gönderim süresi dolana kadar denenir.
+
 Tek bir HTTP isteğinin sonucu:
 
 | Yanıt | Sonuç | `last_error` |
@@ -173,8 +201,11 @@ Tek bir HTTP isteğinin sonucu:
 | Bağlantı kurulamadı veya kurulurken süre doldu | Kesin gitmedi, tekrar denenir | `unreachable` |
 | Adres geçersiz | Kesin gitmedi, tekrar denenir | `invalid_url` |
 | Süre istekten önce doldu | İstek çıkmadı, beklemeden kuyruğa döner | `expired` |
+| Worker istekten önce kapandı | İstek çıkmadı, beklemeden kuyruğa döner | `shutdown` |
 
 **3xx neden belirsiz:** Provider'ın sözleşmesinde yönlendirme yoktur, bu yüzden mesajı alıp almadığı bilinemez. Alternatif kesin ret saymaktı; geçici bir yanlış yönlendirme bütün kampanyayı `failed` yapardı.
+
+**401 neden kesin ret:** Tekrar etmek yanlış bir API key'i düzeltmez. **Bedel:** Gerçek bir provider'da key yanlışsa veya süresi dolduysa bütün mesajlar ilk denemede `failed` olur ve kampanya kendiliğinden yeniden gönderilmez. Alternatif 401'de kanalı durdurup key'in düzeltilmesini beklemekti; mock provider key istemediği için yazılmadı. 408 de aynı kurala uyar.
 
 `last_error` alanına yalnızca bu türler yazılır. Go'nun hata metninde adres bulunabilir, o metin veritabanına ve log'a girmez.
 

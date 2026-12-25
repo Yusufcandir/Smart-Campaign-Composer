@@ -40,6 +40,8 @@ services:
   api:
     <<: *app
     command: api
+    # Yazılmazsa süre Docker sürümüne bağlıdır: 29.10.2 yalnızca 3 saniye bekledi
+    stop_grace_period: 10s
     environment:
       <<: *db-env
       # Key boşsa mock LLM, model boşsa claude-haiku-5-5 kullanılır
@@ -55,10 +57,16 @@ services:
   worker:
     <<: *app
     command: worker
-    environment: *db-env
+    stop_grace_period: 10s
+    environment:
+      <<: *db-env
+      PROVIDER_URL: http://provider:8080
     depends_on:
       setup:
         condition: service_completed_successfully
+      # Kapanırken önce worker durur, yoldaki mesajların yanıtı gelebilir
+      provider:
+        condition: service_started
 
   provider:
     <<: *app

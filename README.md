@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanabiliyor ve mesajları kuyruğa yazılıyor. **Gönderim ve arayüz henüz yok:** onaylanan mesajlar `pending` kalır, hiçbir yere gitmez. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüz henüz yok**, tekrar denemenin de bir kısmı eksik ([Gönderim](#gönderim)). Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -79,7 +79,7 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 | Servis | Bugün yaptığı |
 |---|---|
 | `api` | `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
-| `worker` | Aynı health check, yalnızca Docker ağı içinde |
+| `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
@@ -163,7 +163,7 @@ Karakter sınırını aşan metin kaydedilir ama `preview.blockers` içinde enge
 
 ### Onay
 
-Önizlemede görülen versiyon onaylanır. Mesajlar kişi ve kanal başına bir satır olarak kuyruğa yazılır; gönderim henüz olmadığı için orada bekler:
+Önizlemede görülen versiyon onaylanır. Mesajlar kişi ve kanal başına bir satır olarak kuyruğa yazılır ve worker göndermeye hemen başlar:
 
 ```sh
 curl http://localhost:8080/api/campaigns/1/approve -d '{"version_id": 1}'
@@ -181,6 +181,64 @@ Aynı istek tekrarlanırsa aynı cevap döner, mesajlar ikinci kez yazılmaz. 40
 | 409 | `audience_changed` | Kitle önizlemeden sonra değişmiş. `recipients` bugünkü kişi sayısıdır; önizleme yenilenip yeni versiyon onaylanır |
 | 409 | `already_approved` | Kampanya başka bir versiyonla onaylanmış |
 | 422 | `not_approvable` | Metin sınırı aşıyor veya ulaşılabilen kimse yok. Nedenler `blockers` içindedir |
+
+### Gönderim
+
+Worker mesajları kuyruktan alır, provider'a gönderir ve sonucu yazar. SMS ve email birbirini beklemez. Kanal başına herhangi bir 1 saniyede en fazla 100 istek çıkar; bu sınır bütün worker'lar için ortaktır.
+
+| `messages.status` | Anlamı |
+|---|---|
+| `pending` | Sırada veya tekrar denenecek |
+| `sending` | Bir worker'ın elinde |
+| `sent` | Provider kabul etti |
+| `failed` | Provider kesin reddetti (429 dışındaki 4xx) veya onaydan sonraki 1 saat içinde gönderilemedi |
+| `uncertain` | Süre doldu veya izin geri çekildi, ama önceki bir denemeyi provider kabul etmiş olabilir |
+| `skipped` | Kişi onaydan sonra iznini geri çekti |
+
+- **Tekrar deneme:** 429, 5xx, zaman aşımı, kopan veya kurulamayan bağlantıda mesaj 5 saniye sonra yeniden denenir. Her denemede aynı `Idempotency-Key` gider, provider mesajı ikinci kez oluşturmaz.
+- **Worker ölürse:** Yarım kalan mesajları en geç yaklaşık 15 saniye sonra başka bir worker alır.
+- **Worker durdurulursa:** Yeni mesaj almaz, yoldaki isteklerin sonucunu yazıp kapanır. En kötü durumda 8 saniye sürer.
+- **Veritabanı veya provider kapanırsa:** Worker çalışmayı sürdürür, geri gelince devam eder. Aynı hata log'a 30 saniyede en fazla bir satır yazılır.
+
+**Henüz yok:** deneme sayısı sınırı, denemeler arasında artan bekleme ve 429 gelince kanalı durdurma. Provider'ın `Retry-After` süresine de uyulmaz; bugün her tekrar 5 saniye sonradır.
+
+#### Üç worker ile deneme
+
+Bir worker'ı öldürüp birini durdurarak kuyruğun kaldığı yerden sürdüğü görülebilir. Önce üç worker ile başlat:
+
+```sh
+docker compose up -d --build --scale worker=3
+```
+
+Bir kampanya üret ve onayla ([üretim](#kampanya-metni-üretme), [onay](#onay)). En uzun gönderim için brief olarak "Bütün kullanıcılara yeni sezon ürünlerimizi duyur." kullan. Onaydan hemen sonra, container adları `docker compose ps` çıktısındaki gibi:
+
+```sh
+docker kill smart-campaign-composer-worker-1
+docker stop smart-campaign-composer-worker-2
+```
+
+Mesaj durumları ve provider sayaçları:
+
+```sh
+docker compose exec postgres psql -U campaign -c "SELECT channel, status, count(*) FROM messages GROUP BY 1, 2 ORDER BY 1, 2"
+docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
+```
+
+Bütün mesajlar bitince `accepted`, kanalın `sent` sayısına eşit olmalıdır. Sayaçlar bellektedir; provider yeniden başladıysa veya önceden gönderim yapıldıysa karşılaştırma tutmaz. `duplicates`, provider'ın zaten kabul ettiği mesajın yeniden gelmesidir, ikinci mesaj oluşturmaz.
+
+25 Aralık 2026'da 4.551 mesajla, mock provider'ın varsayılan hata oranlarıyla alınan sonuç (worker-1 gönderimin 5., worker-2 9. saniyesinde kapatıldı):
+
+| | SMS | Email |
+|---|---|---|
+| `sent` | 2.197 | 2.354 |
+| `accepted` | 2.197 | 2.354 |
+| `received` | 2.312 | 2.484 |
+| `duplicates` | 37 | 47 |
+| `max_per_second` | 100 | 100 |
+
+- Öldürülen worker'ın elinde kalan 2 mesajı kalan worker ikinci almada gönderdi.
+- `docker stop` 1,4 saniye sürdü, çıkış kodu 0.
+- Kuyruk 54 saniyede bitti. Worker'lara dokunulmayan denemede 45 saniye sürdü, hız kanal başına saniyede yaklaşık 74 mesajdı.
 
 ### Mock provider
 
@@ -204,7 +262,7 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 - Mock LLM serbest brief'le çalışmaz, yalnızca beş hazır örneği tanır.
 - Mock provider anahtarları ve sayaçları bellekte tutar. Yeniden başlarsa önceki anahtarlar için çift mesaj koruması kaybolur.
 
-Aşağıdakiler onaylanan tasarımın sınırlarıdır. Gönderimle ilgili olanların özelliği henüz yazılmadı.
+Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 
 - **Desteklenmeyen isteği model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez. Kitleyle ilgisiz saydığı bir isteği bildirirse üretim durmaz, istek `segment` olayında uyarı olarak görünür.
 - Kitle koşulları "ve" ile bağlanır; genel "veya" yoktur.

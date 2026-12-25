@@ -1,9 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +37,22 @@ func TestHealthFailureHidesDetails(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "gizli") {
 		t.Fatalf("hata ayrıntısı yanıta sızdı: %s", rec.Body)
+	}
+}
+
+// Süren hata her soruda değil, başladığında bir kez yazılır.
+func TestHealthLogsFailureOnce(t *testing.T) {
+	var out bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	defer slog.SetDefault(old)
+	var err error
+	h := Health(func(context.Context) error { return err })
+	for _, err = range []error{io.EOF, io.EOF, io.EOF, nil, io.EOF, io.EOF} {
+		h(httptest.NewRecorder(), httptest.NewRequest("GET", "/healthz", nil))
+	}
+	if n := strings.Count(out.String(), "health check failed"); n != 2 {
+		t.Errorf("%d satır yazıldı, beklenen 2", n)
 	}
 }
 

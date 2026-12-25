@@ -17,7 +17,7 @@ const (
 	dbTimeout  = 2 * time.Second
 	// Alma başlamadan önce işler ve isteği de kapsar; lease'ten kısa olmalıdır.
 	sendTimeout = 5 * time.Second
-	// Sonuç, bekleme ve boşaltma. sendTimeout ile birlikte Docker'ın 10 saniyesine sığar.
+	// Sonuç, bekleme ve boşaltma. sendTimeout ile birlikte compose'daki 10 saniyeye sığar.
 	finishTimeout = 3 * time.Second
 )
 

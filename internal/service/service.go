@@ -9,23 +9,29 @@ import (
 	"net"
 	"net/http"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 // Health, check başarılıysa 200, değilse 503 döner.
-// Hata yanıta değil log'a yazılır; bağlantı bilgisi dışarı sızmaz.
+// Hata yanıta değil log'a yazılır; bağlantı bilgisi dışarı sızmaz. Docker birkaç saniyede bir
+// sorduğu için süren hata yalnızca ilk görüldüğünde yazılır.
 func Health(check func(context.Context) error) http.HandlerFunc {
+	var failing atomic.Bool
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		w.Header().Set("Content-Type", "application/json")
 		if err := check(ctx); err != nil {
-			slog.Error("health check failed", "error", err)
+			if !failing.Swap(true) {
+				slog.Error("health check failed", "error", err)
+			}
 			w.WriteHeader(http.StatusServiceUnavailable)
 			w.Write([]byte(`{"status":"unavailable"}`))
 			return
 		}
+		failing.Store(false)
 		w.Write([]byte(`{"status":"ok"}`))
 	}
 }
@@ -47,7 +53,7 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	// Docker, SIGTERM'den 10 saniye sonra container'ı zorla kapatır.
+	// Compose'daki stop_grace_period (10 saniye) dolunca container zorla kapatılır.
 	stopCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(stopCtx); err != nil {
