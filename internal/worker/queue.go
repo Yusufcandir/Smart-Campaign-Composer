@@ -15,7 +15,9 @@ const (
 	slotRest   = time.Second      // slot sonuçtan sonra bu kadar boş kalır
 	retryDelay = 5 * time.Second
 	dbTimeout  = 2 * time.Second
-	// Sonuç, bekleme ve boşaltma. 5 saniyelik HTTP süresiyle birlikte Docker'ın 10 saniyesine sığar.
+	// Alma başlamadan önce işler ve isteği de kapsar; lease'ten kısa olmalıdır.
+	sendTimeout = 5 * time.Second
+	// Sonuç, bekleme ve boşaltma. sendTimeout ile birlikte Docker'ın 10 saniyesine sığar.
 	finishTimeout = 3 * time.Second
 )
 
@@ -27,6 +29,8 @@ type Delivery struct {
 	Destination string
 	Subject     string // SMS'te boş
 	Body        string
+
+	deadline time.Time // monotonik saatle; dolduysa istek gönderilmez
 }
 
 // Outcome bir denemenin nasıl bittiğidir.
@@ -68,6 +72,7 @@ func detached(ctx context.Context, d time.Duration) (context.Context, context.Ca
 // Karşılaştırmalar now() ile yapılır, clock_timestamp() indeksle kullanılamaz. Bekleyen mesaj
 // yoksa slotlar da kilitlenmez, yoksa boş kuyruk her sorguda 100 satır yazardı.
 func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
+	deadline := time.Now().Add(sendTimeout)
 	ctx, cancel := detached(ctx, dbTimeout)
 	defer cancel()
 	rows, _ := q.pool.Query(ctx, `
@@ -96,7 +101,11 @@ func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
 			FROM claimed c WHERE s.channel = c.channel AND s.slot_no = c.slot_no
 		)
 		SELECT id::text, claim_no, channel, destination, COALESCE(subject, ''), body FROM claimed`, channel, lease)
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Delivery])
+	deliveries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Delivery])
+	for i := range deliveries {
+		deliveries[i].deadline = deadline
+	}
+	return deliveries, err
 }
 
 // Finish denemenin sonucunu hemen yazar, slotu bir saniye sonra boşaltır ve ancak o zaman döner.

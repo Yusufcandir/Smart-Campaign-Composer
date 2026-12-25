@@ -21,7 +21,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi, sonucun kaydettirilmesi ve `POST /api/generate` olay akışı
 - `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay ve mesajların kuyruğa yazılması; `/api/campaigns/{id}` altındaki endpoint'ler
-- `internal/worker`: mesajı hız slotuyla birlikte alma, sonucu yazma, lease ve süre temizliği; henüz `cmd/worker`'a bağlı değil
+- `internal/worker`: mesajı hız slotuyla birlikte alma, provider'a tek HTTP isteğiyle gönderme, sonucu yazma, lease ve süre temizliği; henüz `cmd/worker`'a bağlı değil
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma

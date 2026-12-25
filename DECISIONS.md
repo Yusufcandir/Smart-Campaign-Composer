@@ -73,13 +73,23 @@ Bağlantı koptuğunda mesajın gidip gitmediği bilinemez. Mesajın kimliği an
 
 **Bedel:** "Tek mesaj" garantisi provider'ın anahtarı tanımasına bağlıdır. Provider anahtarı en az son gönderim süresi (1 saat) boyunca saklamalıdır.
 
+### Her deneme tek HTTP isteğidir
+
+Go'nun HTTP istemcisi `Idempotency-Key` taşıyan isteği, yeniden kullanılan bağlantı kopunca kendiliğinden tekrar gönderir. Bu istek slot harcamaz ve deneme sayısına girmez. Bunu kapatmak için `GetBody` boşaltılır.
+
+İstekler `http.Client` ile değil, doğrudan `http.Transport` ile gönderilir; o yönlendirmeleri takip etmez.
+
+Bağlantı havuzu iki kanalın toplam 200 isteği kadar boş bağlantı saklar. Ölçümde aynı anda 200 istekten oluşan üç tur toplam 200 bağlantı açtı. Go'nun varsayılanı olan 2 ile neredeyse her istek yeni bağlantı açardı.
+
+### Mock provider
+
 Mock provider anahtar kontrolü ile kabulü tek kilit altında yapar. Aynı anahtarla eşzamanlı gelen iki istekten biri mesajı oluşturur, diğeri aynı yanıtı alır. Anahtar aynı, içerik farklıysa 422 döner. Kayıtlar bellektedir; mock yeniden başlarsa silinir.
 
 ## 6. Worker çökmesi ve süreler
 
 | Süre | Değer | Neden |
 |---|---|---|
-| HTTP toplam süresi | 5 sn, mesajı alma anından başlar | Normal gecikmeye yer bırakır, takılan isteği keser |
+| HTTP toplam süresi | 5 sn, alma sorgusundan önce başlar, monotonik saatle ölçülür | Normal gecikmeye yer bırakır, takılan isteği keser. Alma sırasındaki bekleme de süreye dahildir |
 | Lease (`lease_until`) | 15 sn | HTTP süresinin üç katı; çalışan worker'ın işi elinden alınmaz |
 | Slot, normal bitiş | Sonuçtan 1 sn sonra boşalır, istek hiç çıkmadıysa da | Bkz. karar 7 |
 | Sonucu yazma | 2 sn, HTTP süresinden ve kapanma sinyalinden bağımsız | Süresi biten isteğin veya kapanan worker'ın sonucu kaybolmasın |
@@ -148,6 +158,25 @@ Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karş�
 | İstek hiç çıkmadı (süre alırken doldu veya worker kapanıyor) | Beklemeden kuyruğa döner | Düşmez |
 | 429 | Bütün kanal bekler | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
+
+Tek bir HTTP isteğinin sonucu:
+
+| Yanıt | Sonuç | `last_error` |
+|---|---|---|
+| 2xx | Gitti. Gövde bozuk, yarım, 4 KB'tan büyük veya hiç bitmiyor olsa da; o zaman provider kimliği boş kalır | - |
+| 3xx | Belirsiz, tekrar denenir. Yönlendirme takip edilmez | `http_302` |
+| 429 | Kesin ret, deneme hakkı düşmez | `http_429` |
+| Diğer 4xx (401 ve 408 dahil) | Kesin ret, tekrar denenmez | `http_400` |
+| 5xx ve tanınmayan kodlar | Belirsiz, tekrar denenir | `http_500` |
+| Bağlantı kurulduktan sonra süre doldu | Belirsiz, tekrar denenir | `timeout` |
+| Bağlantı kurulduktan sonra koptu | Belirsiz, tekrar denenir | `connection_lost` |
+| Bağlantı kurulamadı veya kurulurken süre doldu | Kesin gitmedi, tekrar denenir | `unreachable` |
+| Adres geçersiz | Kesin gitmedi, tekrar denenir | `invalid_url` |
+| Süre istekten önce doldu | İstek çıkmadı, beklemeden kuyruğa döner | `expired` |
+
+**3xx neden belirsiz:** Provider'ın sözleşmesinde yönlendirme yoktur, bu yüzden mesajı alıp almadığı bilinemez. Alternatif kesin ret saymaktı; geçici bir yanlış yönlendirme bütün kampanyayı `failed` yapardı.
+
+`last_error` alanına yalnızca bu türler yazılır. Go'nun hata metninde adres bulunabilir, o metin veritabanına ve log'a girmez.
 
 **Bağlantı kurulamayınca neden belirsiz sayılmıyor:** İstek provider'a hiç ulaşmamıştır, mesaj sonunda `failed` olabilir. Alternatif bunu da belirsiz saymaktı; provider kapalıyken bütün mesajlar `uncertain` görünürdü. Mesajın önceki bir denemesi belirsizse işaret kalır.
 
