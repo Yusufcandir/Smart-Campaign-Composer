@@ -39,6 +39,22 @@ Key yoksa mock LLM çalışır ve hiç ücret oluşmaz. Gerçek Claude için `.e
 
 Her Claude çağrısı loga tek satır yazar: hangi çağrı, model, süre, token sayıları, bitiş nedeni ve istek kimliği. Brief, üretilen metin ve key loga yazılmaz; hataların da yalnızca türü yazılır.
 
+### Gerçek Claude denemesi
+
+25 Aralık 2026'da `claude-haiku-5-5` ile üç deneme yapıldı. Tablodaki sayılar beklenen sonucu veren denemelerdir; her brief'in beklenen sonucu (çalışmalı veya durmalı) dosyalarda yazar.
+
+| Deneme | Case'in brief'i | Diğer brief'ler | Sonra ne değişti |
+|---|---|---|---|
+| [1](docs/gercek-claude-denemeleri/deneme-1.txt) | 0/1 | 9/9 | "Samimi ama kısa olsun" desteklenmeyen istek sayılmıştı. İstekler türlere ayrıldı, ton ve uzunluk artık durdurmuyor |
+| [2](docs/gercek-claude-denemeleri/deneme-2.txt) | 5/10 | 14/18 | "gönder" fiili desteklenmeyen istek sayılmıştı. Prompt netleştirildi, segment çağrısının `effort` ayarı `high` oldu |
+| [3](docs/gercek-claude-denemeleri/deneme-3.txt) | 20/20 | 22/22 | - |
+
+- **İkinci denemedeki 4 fark modelin hatası değildir.** Trabzon ve Mersin için kural doğru üretildi, ama seed'de bu şehirlerden kimse olmadığı için kitle 0 kişi çıktı ve üretim durdu.
+- **20/20 hatanın bittiğini kanıtlamaz.** Örnek küçük ve model aynı brief'e her seferinde aynı yanıtı vermiyor. Prompt ve `effort` birlikte değişti, hangisinin ne kadar etkili olduğu bilinmiyor.
+- **Üçüncü denemede kalan sorunlar:** 32 üretimin 8'inde ton veya indirim gibi metin istekleri için gereksiz uyarı çıktı. Bazı emailler müşteriye davranışını söyledi ("Bir süredir alışverişinizi tamamlamadınız").
+
+Üç denemedeki 126 çağrı, loglardaki token sayılarına ve liste fiyatına göre toplam yaklaşık 0,07 dolar tuttu.
+
 ### Seed verisi
 
 İlk açılışta 3.000 sahte kullanıcı ve alışveriş geçmişleri yüklenir. Emailler `@example.com`, telefonlar geçersiz `+90 000` alan kodunu kullanır. Tekrar açmak veriyi çoğaltmaz.

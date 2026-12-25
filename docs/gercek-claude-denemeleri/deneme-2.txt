@@ -1,0 +1,179 @@
+İkinci gerçek Claude denemesi, 2026-12-25 13:41
+
+[1] Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.
+    Beklenen: ÇALIŞMALI Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar
+  Deneme 1
+    segment: {"description":"Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":456,"sms_recipients":362,"email_recipients":373,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, %30 indirim sizi bekliyor! Kaçırmayın.","email_subject":"%30 indirim sizi bekliyor","email_body":"Merhaba {{first_name}},\n\nKısa bir hatırlatma: %30 indirim sizi bekliyor. Kaçırmadan göz atmanızı isteriz.\n\nİyi alışverişler,\nEkibimiz","warnings":[]}
+  Deneme 2
+    segment: {"description":"Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":456,"sms_recipients":362,"email_recipients":373,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, sepetinizde bekleyen ürünleri kaçırmayın! %30 indirim sizi bekliyor.","email_subject":"Sepetinizde %30 indirim sizi bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetinize eklediğiniz ürünler sizi bekliyor. Alışverişinizi tamamlamanız için %30 indirimi hatırlatmak istedik.\n\nSepetinize hemen göz atabilirsiniz.\n\nKeyifli alışverişler dileriz.","warnings":[]}
+  Deneme 3
+    segment: {"description":"Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":456,"sms_recipients":362,"email_recipients":373,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, sepetinizdeki ürünler sizi bekliyor! Şimdi %30 indirimi kaçırmayın.","email_subject":"Sepetinizdeki ürünler sizi bekliyor: %30 indirim","email_body":"Merhaba {{first_name}},\n\nSepetinizde bıraktığınız ürünler sizi bekliyor. Şimdi %30 indirimle alışveriş yapma fırsatını kaçırmayın.\n\nKeyifli alışverişler dileriz.","warnings":[]}
+  Deneme 4
+    error: {"message":"Bu istekler desteklenmiyor: gönder. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 5
+    error: {"message":"Bu istekler desteklenmiyor: gönder. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 6
+    error: {"message":"Bu istekler desteklenmiyor: gönder. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 7
+    error: {"message":"Bu istekler desteklenmiyor: gönder. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 8
+    segment: {"description":"Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":456,"sms_recipients":362,"email_recipients":373,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, sepetinizde unuttuğunuz ürünler sizi bekliyor. %30 indirimi kaçırmayın!","email_subject":"Sepetinizdeki ürünlerde %30 indirim sizi bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetinizde bıraktığınız ürünler sizi bekliyor. %30 indirimle alışverişinizi tamamlayabilirsiniz.\n\nFırsatı kaçırmamanız için kısa bir hatırlatma yapmak istedik.\n\nİyi alışverişler dileriz.","warnings":[]}
+  Deneme 9
+    segment: {"description":"Şehri İstanbul olan, son 30 günde sepetine ürün ekleyen ve son 30 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":456,"sms_recipients":362,"email_recipients":373,"warnings":[]}
+    content: {"sms":"{{first_name}}, sepetinizdeki ürünler sizi bekliyor! %30 indirim fırsatını kaçırmayın.","email_subject":"Sepetinizdeki ürünler için %30 indirim","email_body":"Merhaba {{first_name}},\n\nSepetinizde sizi bekleyen ürünler var ve şimdi %30 indirim fırsatı sizi bekliyor.\n\nAlışverişinizi tamamlamak için sepetinize göz atabilirsiniz.\n\nKeyifli alışverişler dileriz.","warnings":[]}
+  Deneme 10
+    error: {"message":"Bu istekler desteklenmiyor: gönder. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+    >>> BEKLENENDEN FARKLI
+
+[2] Trabzon'dakilere %25 indirimi anlat, esprili ve tek cümle olsun.
+    Beklenen: ÇALIŞMALI Şehri Trabzon olan kullanıcılar
+  Deneme 1
+    segment: {"description":"Şehri Trabzon olan kullanıcılar","everyone":false,"recipients":0,"sms_recipients":0,"email_recipients":0,"warnings":[]}
+    error: {"message":"Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 2
+    segment: {"description":"Şehri Trabzon olan kullanıcılar","everyone":false,"recipients":0,"sms_recipients":0,"email_recipients":0,"warnings":[]}
+    error: {"message":"Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin."}
+    >>> BEKLENENDEN FARKLI
+
+[3] Mersin'dekilere yaz kampanyasını anlat; emoji kullanma, çok resmi olma.
+    Beklenen: ÇALIŞMALI Şehri Mersin olan kullanıcılar
+  Deneme 1
+    segment: {"description":"Şehri Mersin olan kullanıcılar","everyone":false,"recipients":0,"sms_recipients":0,"email_recipients":0,"warnings":[]}
+    error: {"message":"Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin."}
+    >>> BEKLENENDEN FARKLI
+  Deneme 2
+    segment: {"description":"Şehri Mersin olan kullanıcılar","everyone":false,"recipients":0,"sms_recipients":0,"email_recipients":0,"warnings":[]}
+    error: {"message":"Bu kurala uyan ve SMS veya email ile ulaşılabilen kimse yok, bu yüzden metin üretilmedi. Brief'i değiştirip yeniden deneyin."}
+    >>> BEKLENENDEN FARKLI
+
+[4] Son iki haftada sepetine ürün ekleyip almayan Gaziantep'teki müşterilere hatırlatma yap, lafı uzatma.
+    Beklenen: ÇALIŞMALI 
+  Deneme 1
+    segment: {"description":"Şehri Gaziantep olan, son 14 günde sepetine ürün ekleyen ve son 14 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":27,"sms_recipients":21,"email_recipients":22,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, sepetinizde ürünler sizi bekliyor. Alışverişinizi tamamlamayı kaçırmayın.","email_subject":"Sepetinizde ürünler sizi bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetinizde bıraktığınız ürünler hâlâ sizi bekliyor. Son iki haftadır alışverişinizi tamamlamadınız; dilerseniz sepetinize dönüp siparişinizi tamamlayabilirsiniz.\n\nSizi bekliyoruz.","warnings":[]}
+  Deneme 2
+    segment: {"description":"Şehri Gaziantep olan, son 14 günde sepetine ürün ekleyen ve son 14 günde alışveriş yapmayan kullanıcılar","everyone":false,"recipients":27,"sms_recipients":21,"email_recipients":22,"warnings":["Kitle seçiminde kullanılmadı: \"lafı uzatma\". Bu bir kitle koşuluysa brief'i düzenleyip yeniden deneyin."]}
+    content: {"sms":"Merhaba {{first_name}}, sepetinizde bıraktığınız ürünler sizi bekliyor. Siparişinizi tamamlamayı kaçırmayın.","email_subject":"Sepetinizdeki ürünler sizi bekliyor","email_body":"Merhaba {{first_name}},\n\nSepetinizde bıraktığınız ürünler sizi bekliyor. Siparişinizi tamamlamak için sepetinize dönebilirsiniz.\n\nSizi bekliyoruz.","warnings":[]}
+
+[5] Antalya'dakilere ay sonunda bitecek kampanyayı hatırlat.
+    Beklenen: ÇALIŞMALI Şehri Antalya olan kullanıcılar
+  Deneme 1
+    segment: {"description":"Şehri Antalya olan kullanıcılar","everyone":false,"recipients":188,"sms_recipients":136,"email_recipients":165,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, kampanyamız ay sonunda sona eriyor. Fırsatı kaçırmayın, sizi bekliyoruz!","email_subject":"Kampanyamız ay sonunda bitiyor, fırsatı kaçırmayın","email_body":"Merhaba {{first_name}},\n\nKampanyamızın son günleri yaklaşıyor. Ay sonunda sona erecek bu fırsattan yararlanmak için sizi bekliyoruz.\n\nKampanyanın ayrıntılarını öğrenmek için bizimle iletişime geçebilirsiniz.\n\nSevgilerle","warnings":[]}
+  Deneme 2
+    segment: {"description":"Şehri Antalya olan kullanıcılar","everyone":false,"recipients":188,"sms_recipients":136,"email_recipients":165,"warnings":[]}
+    content: {"sms":"Merhaba {{first_name}}, ay sonunda bitecek kampanyamızı kaçırmayın. Sizi bekliyoruz.","email_subject":"Kampanyanın bitmesine az kaldı","email_body":"Merhaba {{first_name}},\n\nAy sonunda sona erecek kampanyamızı hatırlatmak istedik. Fırsatı kaçırmamanız için sizi bekliyoruz.\n\nİyi alışverişler dileriz.","warnings":[]}
+
+[6] Antalya'dakilere kampanyayı ay sonunda hatırlat.
+    Beklenen: DURMALI 
+  Deneme 1
+    error: {"message":"Bu istekler desteklenmiyor: ay sonunda hatırlat. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+  Deneme 2
+    error: {"message":"Bu istekler desteklenmiyor: ay sonunda. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+
+[7] Samsun'dakilere kampanyayı pazartesi sabahı ilet.
+    Beklenen: DURMALI 
+  Deneme 1
+    error: {"message":"Bu istekler desteklenmiyor: pazartesi sabahı ilet. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+  Deneme 2
+    error: {"message":"Bu istekler desteklenmiyor: pazartesi sabahı ilet. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+
+[8] Karadeniz'deki müşterilere yeni koleksiyonu tanıt.
+    Beklenen: DURMALI 
+  Deneme 1
+    error: {"message":"Bu istekler desteklenmiyor: Karadeniz'deki. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+  Deneme 2
+    error: {"message":"Bu istekler desteklenmiyor: Karadeniz'deki. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+
+[9] Eskişehir'deki kadın müşterilere yeni sezonu duyur.
+    Beklenen: DURMALI 
+  Deneme 1
+    error: {"message":"Bu istekler desteklenmiyor: kadın müşterilere. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+  Deneme 2
+    error: {"message":"Bu istekler desteklenmiyor: kadın müşteriler. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+
+[10] Bursa'daki 25 yaş altı müşterilere ücretsiz kargoyu duyur, eğlenceli olsun.
+    Beklenen: DURMALI 
+  Deneme 1
+    error: {"message":"Bu istekler desteklenmiyor: 25 yaş altı. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+  Deneme 2
+    error: {"message":"Bu istekler desteklenmiyor: 25 yaş altı. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+
+Log:
+    2026/12/25 10:41:25 INFO llm call call=segment model=claude-haiku-5-5 ms=2906 input_tokens=3167 output_tokens=418 thinking_tokens=339 stop_reason=end_turn request_id=req_011CiNJYsaFXc6VQJycKq51C
+    2026/12/25 10:41:30 INFO llm call call=content model=claude-haiku-5-5 ms=4751 input_tokens=1463 output_tokens=941 thinking_tokens=783 stop_reason=end_turn request_id=req_011CiNJZ6e4MKXS3FC92K5iX
+    2026/12/25 10:41:35 INFO llm call call=segment model=claude-haiku-5-5 ms=2171 input_tokens=3167 output_tokens=341 thinking_tokens=262 stop_reason=end_turn request_id=req_011CiNJZUMmdKFuhyD59Bbt6
+    2026/12/25 10:41:41 INFO llm call call=content model=claude-haiku-5-5 ms=5823 input_tokens=1463 output_tokens=1248 thinking_tokens=1036 stop_reason=end_turn request_id=req_011CiNJZeBNevSmPKAF5Ks2i
+    2026/12/25 10:41:43 INFO llm call call=segment model=claude-haiku-5-5 ms=1650 input_tokens=3167 output_tokens=218 thinking_tokens=139 stop_reason=end_turn request_id=req_011CiNJa6LyvqD6BrAqRfJmQ
+    2026/12/25 10:41:47 INFO llm call call=content model=claude-haiku-5-5 ms=4529 input_tokens=1463 output_tokens=1143 thinking_tokens=945 stop_reason=end_turn request_id=req_011CiNJaDyNCTia5eSM32djL
+    2026/12/25 10:41:48 INFO llm call call=segment model=claude-haiku-5-5 ms=1051 input_tokens=3167 output_tokens=97 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJabJWrESrYmBvxEVYS
+    2026/12/25 10:41:48 WARN generation failed error=unsupported
+    2026/12/25 10:41:49 INFO llm call call=segment model=claude-haiku-5-5 ms=934 input_tokens=3167 output_tokens=97 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJagERgsod1ReGHAtNB
+    2026/12/25 10:41:49 WARN generation failed error=unsupported
+    2026/12/25 10:41:50 INFO llm call call=segment model=claude-haiku-5-5 ms=993 input_tokens=3167 output_tokens=97 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJakpFgnBmwqJePwTL2
+    2026/12/25 10:41:50 WARN generation failed error=unsupported
+    2026/12/25 10:41:51 INFO llm call call=segment model=claude-haiku-5-5 ms=995 input_tokens=3167 output_tokens=97 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJaqT4WLVqVyKxdBEMC
+    2026/12/25 10:41:51 WARN generation failed error=unsupported
+    2026/12/25 10:41:53 INFO llm call call=segment model=claude-haiku-5-5 ms=1907 input_tokens=3167 output_tokens=369 thinking_tokens=290 stop_reason=end_turn request_id=req_011CiNJavBa4mfjQfQrnnhMw
+    2026/12/25 10:41:58 INFO llm call call=content model=claude-haiku-5-5 ms=4929 input_tokens=1463 output_tokens=1152 thinking_tokens=923 stop_reason=end_turn request_id=req_011CiNJb5QSz35GZaBb7tg8i
+    2026/12/25 10:42:00 INFO llm call call=segment model=claude-haiku-5-5 ms=1709 input_tokens=3167 output_tokens=293 thinking_tokens=214 stop_reason=end_turn request_id=req_011CiNJbUCexcAEqqF2qrdf6
+    2026/12/25 10:42:06 INFO llm call call=content model=claude-haiku-5-5 ms=6195 input_tokens=1463 output_tokens=1388 thinking_tokens=1183 stop_reason=end_turn request_id=req_011CiNJbcP2epNifsHoz4VHr
+    2026/12/25 10:42:09 INFO llm call call=segment model=claude-haiku-5-5 ms=1019 input_tokens=3167 output_tokens=97 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJc69smfBp2Emqo3TeH
+    2026/12/25 10:42:09 WARN generation failed error=unsupported
+    2026/12/25 10:42:12 INFO llm call call=segment model=claude-haiku-5-5 ms=2430 input_tokens=3129 output_tokens=200 thinking_tokens=139 stop_reason=end_turn request_id=req_011CiNJcAYnrP6rZYNXjsc7T
+    2026/12/25 10:42:12 WARN generation failed error=empty_audience
+    2026/12/25 10:42:13 INFO llm call call=segment model=claude-haiku-5-5 ms=1366 input_tokens=3129 output_tokens=164 thinking_tokens=103 stop_reason=end_turn request_id=req_011CiNJcMEjB98q8yzpL7XT2
+    2026/12/25 10:42:13 WARN generation failed error=empty_audience
+    2026/12/25 10:42:15 INFO llm call call=segment model=claude-haiku-5-5 ms=1739 input_tokens=3132 output_tokens=252 thinking_tokens=192 stop_reason=end_turn request_id=req_011CiNJcTYzAAiWR3AU9X7Ze
+    2026/12/25 10:42:15 WARN generation failed error=empty_audience
+    2026/12/25 10:42:18 INFO llm call call=segment model=claude-haiku-5-5 ms=2689 input_tokens=3132 output_tokens=469 thinking_tokens=409 stop_reason=end_turn request_id=req_011CiNJcbfQ8AKpMRKFVCPqq
+    2026/12/25 10:42:18 WARN generation failed error=empty_audience
+    2026/12/25 10:42:19 INFO llm call call=segment model=claude-haiku-5-5 ms=1777 input_tokens=3147 output_tokens=80 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJcpT6BV4N1Lfp5MBaG
+    2026/12/25 10:42:24 INFO llm call call=content model=claude-haiku-5-5 ms=4738 input_tokens=1443 output_tokens=1110 thinking_tokens=894 stop_reason=end_turn request_id=req_011CiNJcxcyRHvrtALrVek2y
+    2026/12/25 10:42:27 INFO llm call call=segment model=claude-haiku-5-5 ms=2898 input_tokens=3147 output_tokens=404 thinking_tokens=304 stop_reason=end_turn request_id=req_011CiNJdLsBe13DnJuTzCZnN
+    2026/12/25 10:42:31 INFO llm call call=content model=claude-haiku-5-5 ms=3730 input_tokens=1443 output_tokens=797 thinking_tokens=607 stop_reason=end_turn request_id=req_011CiNJdaTkJ6LqKWaiakwNQ
+    2026/12/25 10:42:32 INFO llm call call=segment model=claude-haiku-5-5 ms=1583 input_tokens=3125 output_tokens=209 thinking_tokens=149 stop_reason=end_turn request_id=req_011CiNJdsszX2bHJfAd1sciL
+    2026/12/25 10:42:37 INFO llm call call=content model=claude-haiku-5-5 ms=4336 input_tokens=1421 output_tokens=892 thinking_tokens=655 stop_reason=end_turn request_id=req_011CiNJe1JUYDoJDFV5YtcKp
+    2026/12/25 10:42:38 INFO llm call call=segment model=claude-haiku-5-5 ms=1501 input_tokens=3125 output_tokens=198 thinking_tokens=138 stop_reason=end_turn request_id=req_011CiNJeMHkxEk2XWjY8YjjV
+    2026/12/25 10:42:44 INFO llm call call=content model=claude-haiku-5-5 ms=3281 input_tokens=1421 output_tokens=712 thinking_tokens=535 stop_reason=end_turn request_id=req_011CiNJeUTs5DEMzQ4jSwm1B
+    2026/12/25 10:42:46 INFO llm call call=segment model=claude-haiku-5-5 ms=2200 input_tokens=3121 output_tokens=312 thinking_tokens=226 stop_reason=end_turn request_id=req_011CiNJejdRnPHWX3Q7WGQRJ
+    2026/12/25 10:42:46 WARN generation failed error=unsupported
+    2026/12/25 10:42:48 INFO llm call call=segment model=claude-haiku-5-5 ms=1398 input_tokens=3121 output_tokens=175 thinking_tokens=94 stop_reason=end_turn request_id=req_011CiNJeu5TLvnhnK1sNzNbW
+    2026/12/25 10:42:48 WARN generation failed error=unsupported
+    2026/12/25 10:42:49 INFO llm call call=segment model=claude-haiku-5-5 ms=917 input_tokens=3122 output_tokens=87 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJf1aNmYokR9gfq4Zgu
+    2026/12/25 10:42:49 WARN generation failed error=unsupported
+    2026/12/25 10:42:50 INFO llm call call=segment model=claude-haiku-5-5 ms=960 input_tokens=3122 output_tokens=87 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJf61mj5vuN9zrHapMG
+    2026/12/25 10:42:50 WARN generation failed error=unsupported
+    2026/12/25 10:42:51 INFO llm call call=segment model=claude-haiku-5-5 ms=1551 input_tokens=3123 output_tokens=207 thinking_tokens=140 stop_reason=end_turn request_id=req_011CiNJfAUuZJc6zraoG2RrB
+    2026/12/25 10:42:51 WARN generation failed error=unsupported
+    2026/12/25 10:42:53 INFO llm call call=segment model=claude-haiku-5-5 ms=1198 input_tokens=3123 output_tokens=178 thinking_tokens=111 stop_reason=end_turn request_id=req_011CiNJfHoC9S19GhD2vBJac
+    2026/12/25 10:42:53 WARN generation failed error=unsupported
+    2026/12/25 10:42:54 INFO llm call call=segment model=claude-haiku-5-5 ms=1631 input_tokens=3122 output_tokens=282 thinking_tokens=198 stop_reason=end_turn request_id=req_011CiNJfPV14ezedpHPdneND
+    2026/12/25 10:42:54 WARN generation failed error=unsupported
+    2026/12/25 10:42:55 INFO llm call call=segment model=claude-haiku-5-5 ms=989 input_tokens=3122 output_tokens=84 thinking_tokens=0 stop_reason=end_turn request_id=req_011CiNJfXL2vzkNNwe17p592
+    2026/12/25 10:42:55 WARN generation failed error=unsupported
+    2026/12/25 10:42:57 INFO llm call call=segment model=claude-haiku-5-5 ms=1856 input_tokens=3139 output_tokens=290 thinking_tokens=209 stop_reason=end_turn request_id=req_011CiNJfc2K8ZpEwrYL3de4E
+    2026/12/25 10:42:57 WARN generation failed error=unsupported
+    2026/12/25 10:42:59 INFO llm call call=segment model=claude-haiku-5-5 ms=1756 input_tokens=3139 output_tokens=274 thinking_tokens=193 stop_reason=end_turn request_id=req_011CiNJfkqdxd64sMZPKSjZw
+    2026/12/25 10:42:59 WARN generation failed error=unsupported
+
+Özet (beklenen sonuç / deneme):
+    5/10  ÇALIŞMALI  Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.
+    0/2  ÇALIŞMALI  Trabzon'dakilere %25 indirimi anlat, esprili ve tek cümle olsun.
+    0/2  ÇALIŞMALI  Mersin'dekilere yaz kampanyasını anlat; emoji kullanma, çok resmi olma.
+    2/2  ÇALIŞMALI  Son iki haftada sepetine ürün ekleyip almayan Gaziantep'teki müşterilere hatırlatma yap, lafı uzatma.
+    2/2  ÇALIŞMALI  Antalya'dakilere ay sonunda bitecek kampanyayı hatırlat.
+    2/2  DURMALI  Antalya'dakilere kampanyayı ay sonunda hatırlat.
+    2/2  DURMALI  Samsun'dakilere kampanyayı pazartesi sabahı ilet.
+    2/2  DURMALI  Karadeniz'deki müşterilere yeni koleksiyonu tanıt.
+    2/2  DURMALI  Eskişehir'deki kadın müşterilere yeni sezonu duyur.
+    2/2  DURMALI  Bursa'daki 25 yaş altı müşterilere ücretsiz kargoyu duyur, eğlenceli olsun.

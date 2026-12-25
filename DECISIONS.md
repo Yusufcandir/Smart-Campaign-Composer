@@ -326,9 +326,21 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 
 **Bedel:**
 
-- Segment çağrısı daha çok token harcayabilir ve daha uzun sürebilir; pazarlamacı kitleyi daha geç görür. Ne kadar olduğu henüz ölçülmedi.
+- Segment çağrısı daha çok token harcar ve pazarlamacı kitleyi biraz daha geç görür (aşağıdaki tablo).
 - Düşünme token sınırına dahil olduğu için sınır 4.096'dan 8.192'ye çıktı. Tek çağrının en yüksek çıktı maliyeti de iki katına, yaklaşık 0,004 dolara çıktı.
-- Segmentin süre sınırı 30 saniyede kaldı. Denemedeki hızla (saniyede yaklaşık 150-200 token) 8.192 token bu süreye sığmaz; çok uzun düşünen bir çağrı token sınırından önce süreye takılır ve bir kez daha denenir.
+- Segmentin süre sınırı 30 saniyede kaldı. Denemedeki hızla (saniyede yaklaşık 200 token) 8.192 token bu süreye sığmaz; çok uzun düşünen bir çağrı token sınırından önce süreye takılır ve bir kez daha denenir. Görülen en uzun segment çağrısı 825 token ve 3,5 saniyeydi.
+
+**Ölçüm:** İki denemenin loglarındaki bütün segment çağrıları. Brief'ler tam aynı değildir ve prompt da değişti, bu yüzden fark yalnızca `effort`'tan gelmez.
+
+| | Deneme 2, `medium` | Deneme 3, `high` |
+|---|---|---|
+| Çağrı | 28 | 42 |
+| Düşünmeden yanıt | 9 | 0 |
+| Çıktı token'ı, ortanca / en çok | 204 / 469 | 411 / 825 |
+| Süre, ortanca / en uzun | 1,6 sn / 2,9 sn | 2,1 sn / 3,5 sn |
+| Çağrı başına ortalama maliyet | 0,0004 $ | 0,0005 $ |
+
+**Sonuç:** Üçüncü denemede case'in brief'i 20/20 çalıştı. Bu, hatanın bittiğini kanıtlamaz; iki değişiklikten hangisinin ne kadar etkili olduğu da bilinmiyor. Çıktılar [docs/gercek-claude-denemeleri](docs/gercek-claude-denemeleri) klasöründe.
 
 ### Kitle dışındaki istekler
 
@@ -362,7 +374,7 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 **Bedel:**
 
 - Türü model seçer. Yanlış `content` durdurmaz, yalnızca uyarır; yanlış `audience` ise geçerli bir brief'i yine engeller.
-- Prompt; ton, uzunluk ve kanal gibi bilinen metin isteklerinin listeye yazılmamasını ister, yoksa neredeyse her brief uyarı alırdı. Model bir kitle koşulunu böyle bir istek sanıp hiç yazmazsa uyarı da çıkmaz.
+- Prompt; ton, uzunluk ve kanal gibi bilinen metin isteklerinin listeye yazılmamasını ister, yoksa neredeyse her brief uyarı alırdı. Model buna her zaman uymaz: üçüncü denemede 32 üretimin 8'inde gereksiz uyarı çıktı. Model bir kitle koşulunu böyle bir istek sanıp hiç yazmazsa uyarı da çıkmaz.
 
 ### Hitap ve kitle bilgisi
 
@@ -371,7 +383,7 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 - SMS "kaçırma", email "kaçırmamanız" yazdı. Üç metin aynı hitabı kullanır, brief belirtmiyorsa "siz".
 - "İzmir'deki kullanıcılara" diyen brief'e "Yeni sezon İzmir'de başladı" yazdı. Kitle bilgisinden kampanyanın yeri veya koşulu çıkarılmaz.
 
-**Bedel:** Backend ikisini de denetlemez, yalnızca insan onayı yakalar.
+**Bedel:** Backend ikisini de denetlemez, yalnızca insan onayı yakalar. Üçüncü denemede ikisi de görülmedi, ama bazı emailler kitle koşulunu müşterinin yüzüne söyledi ("Bir süredir alışverişinizi tamamlamadınız").
 
 ### Hatalı veya eksik çıktı
 
@@ -460,7 +472,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 
 ### Claude dokümanından bulgular
 
-24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı. 25 Aralık'taki iki gerçek denemede API şemaları kabul etti. Segment prompt'u, `effort` ve token sınırı ikinci denemeden sonra değişti; yeni halleri henüz gerçek API ile denenmedi.
+24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı. 25 Aralık'taki üç gerçek denemede API şemaları kabul etti ve 126 çağrının hepsi `end_turn` ile bitti. Hata, 429, yarım stream ve ret gerçek API'de görülmedi; bunlar yalnızca sahte sunucuyla test edildi.
 
 | Konu | Bulgu | Sonuç |
 |---|---|---|
@@ -470,7 +482,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 | [Bitiş nedeni](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) | Token sınırı (`max_tokens`) ve ret (`refusal`) HTTP 200 ile gelir | Yalnızca `end_turn` ile biten yanıt kabul edilir |
 | [Hata tipleri](https://platform.claude.com/docs/en/api/errors) | Aylık harcama sınırı da 429 döner, `enforced_spend_limit_reached` koduyla ayrılır. Stream içindeki hatada HTTP kodu 200 görünür | Kalıcı hata yalnızca HTTP koduna bakılarak belirlenmez; hata koduna ve tipine de bakılır |
 | [SDK retry](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#retries) | Varsayılan 2 yeniden deneme yapar, stream içindeki hatayı denemez | SDK retry'ı kapatılır, denemeyi ve beklemeyi tek yerden biz yönetiriz |
-| [SDK süreleri](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#timeouts) | Stream'in toplam süresine sınır koymaz | Deneme başına segment için 30, içerik için 60 saniye. Tahmindir, gerçek çağrıyla ölçülecek |
+| [SDK süreleri](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#timeouts) | Stream'in toplam süresine sınır koymaz | Deneme başına segment için 30, içerik için 60 saniye. Denemelerdeki en uzun çağrılar 3,5 ve 7,2 saniye sürdü |
 | [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide) | Düşünme varsayılan açıktır ve token sınırına dahildir | Token sınırı düşünmeye yer bırakır. İçerikte ilk harf düşünme bitince gelir |
 
 ## 15. Seed verisi ve tarihler

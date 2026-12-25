@@ -23,6 +23,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
+- `docs/gercek-claude-denemeleri`: gerçek Claude denemelerinin ham çıktıları; kanıttır, değiştirilmez
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler
 
 ## Kurallar
