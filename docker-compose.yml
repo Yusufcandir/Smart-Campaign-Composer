@@ -40,7 +40,11 @@ services:
   api:
     <<: *app
     command: api
-    environment: *db-env
+    environment:
+      <<: *db-env
+      # Key boşsa mock LLM, model boşsa claude-haiku-5-5 kullanılır
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
     ports:
       # Giriş ekranı yok, yalnızca bu bilgisayardan erişilsin
       - "127.0.0.1:8080:8080"

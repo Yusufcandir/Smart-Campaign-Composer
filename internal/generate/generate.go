@@ -85,7 +85,7 @@ func (e *invalidError) Error() string { return e.problem }
 func (g *Generator) Run(ctx context.Context, brief string, emit func(event string, data any)) {
 	emit("start", startEvent{g.Model})
 	if err := g.run(ctx, brief, emit); err != nil {
-		slog.Warn("generation failed", "error", err)
+		slog.Warn("generation failed", "error", kind(err))
 		emit("error", describe(err))
 	}
 }
@@ -170,7 +170,7 @@ func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNa
 	}
 	var invalid *invalidError
 	if err != nil && !(errors.As(err, &invalid) && invalid.tooLong) {
-		slog.Warn("second attempt failed, keeping first text", "error", err)
+		slog.Warn("second attempt failed, keeping first text", "error", kind(err))
 		best.Warnings = append(best.Warnings, "Metin kısaltılamadı: ikinci deneme başarısız oldu, ilk metin gösteriliyor.")
 	}
 	return best, nil
@@ -198,7 +198,7 @@ func attempt(ctx context.Context, timeout time.Duration, emit func(string, any),
 			return err
 		}
 
-		slog.Warn("llm attempt failed, retrying", "error", err, "wait", wait)
+		slog.Warn("llm attempt failed, retrying", "error", kind(err), "wait", wait)
 		reason := "Yanıt tamamlanamadı, yeniden deneniyor."
 		var invalid *invalidError
 		if errors.As(err, &invalid) {
@@ -237,8 +237,7 @@ func retryAfter(err error) (wait time.Duration, retry bool) {
 	return 0, true
 }
 
-// describe hatayı pazarlamacıya gösterilecek metne çevirir. Beklenmeyen hatanın
-// ayrıntısı yalnızca loga yazılır.
+// describe hatayı pazarlamacıya gösterilecek metne çevirir.
 func describe(err error) errorEvent {
 	var (
 		user        userError
@@ -264,11 +263,46 @@ func describe(err error) errorEvent {
 	case errors.Is(err, llm.ErrRefused):
 		return errorEvent{Message: "Model bu brief için yanıt vermeyi reddetti. Brief'i değiştirip yeniden deneyin."}
 	case errors.Is(err, llm.ErrPermanent):
-		return errorEvent{Message: "LLM isteği kabul edilmedi. API key'i, bakiyeyi ve harcama sınırını kontrol edin."}
+		return errorEvent{Message: "LLM isteği kabul edilmedi. API key'i, model adını, bakiyeyi ve harcama sınırını kontrol edin."}
 	case errors.Is(err, context.DeadlineExceeded):
 		return errorEvent{Message: "LLM zamanında yanıt vermedi. Yeniden deneyin."}
 	}
 	return errorEvent{Message: "LLM yanıtı alınamadı veya yarıda kesildi. Yeniden deneyin."}
+}
+
+// kind hatanın loga yazılan türüdür. Metni yazılmaz, brief'ten veya çıktıdan parça içerebilir.
+func kind(err error) string {
+	var (
+		invalid     *invalidError
+		unknown     *llm.UnknownBriefError
+		unsupported *segment.UnsupportedError
+		busy        *llm.BusyError
+	)
+	switch {
+	case errors.Is(err, errShutdown):
+		return "shutdown"
+	case errors.Is(err, errNobody):
+		return "empty_audience"
+	case errors.Is(err, errAudience):
+		return "audience_query"
+	case errors.As(err, &unsupported):
+		return "unsupported"
+	case errors.As(err, &unknown):
+		return "unknown_brief"
+	case errors.As(err, &invalid):
+		return "invalid_output"
+	case errors.As(err, &busy):
+		return "busy"
+	case errors.Is(err, llm.ErrRefused):
+		return "refused"
+	case errors.Is(err, llm.ErrPermanent):
+		return "permanent"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	}
+	return "other"
 }
 
 func seconds(d time.Duration) int { return int(math.Ceil(d.Seconds())) }

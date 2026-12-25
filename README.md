@@ -2,11 +2,11 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor, şimdilik yalnızca mock LLM ile. Kampanya kaydı, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Kampanya kaydı, onay, gönderim ve arayüz henüz yok. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
-Gereken: Docker ve Docker Compose (5.8.1 ile denendi). `.env` dosyası gerekmez.
+Gereken: Docker ve Docker Compose (5.8.1 ile denendi). `.env` dosyası ve API key gerekmez.
 
 ```sh
 docker compose up --build
@@ -21,6 +21,23 @@ curl http://localhost:8080/healthz
 Beklenen yanıt `{"status":"ok"}`. 8080 portu doluysa servis başlamaz.
 
 Durdurmak için `docker compose down`, veritabanını da silmek için `docker compose down -v`.
+
+### Claude ile çalıştırma
+
+Key yoksa mock LLM çalışır ve hiç ücret oluşmaz. Gerçek Claude için `.env.example` dosyasını `.env` adıyla kopyala, key'i içine yaz ve uygulamayı yeniden başlat.
+
+| Değişken | Boşsa |
+|---|---|
+| `ANTHROPIC_API_KEY` | Mock LLM |
+| `LLM_MODEL` | `claude-haiku-5-5` |
+
+- **Terminaldeki key önceliklidir.** `ANTHROPIC_API_KEY` terminalde tanımlıysa Compose onu `.env`'den önce kullanır ve uygulama gerçek Claude'u çağırır. `.env` hiç olmasa da böyledir. Hangisinin seçildiği `docker compose logs api` çıktısındaki `llm selected` satırında yazar.
+- **Yanlış key'de mock'a geçilmez.** Üretim, key'i ve harcama sınırını kontrol etmeni söyleyen bir hatayla biter.
+- **Key'i ekrana yazdırabilen komutlar:** `docker compose config` ve `docker inspect`. Çıktılarını paylaşma.
+
+`LLM_MODEL` ile seçilen model `effort` ayarını ve JSON şemasını desteklemelidir.
+
+Her Claude çağrısı loga tek satır yazar: hangi çağrı, model, süre, token sayıları, bitiş nedeni ve istek kimliği. Brief, üretilen metin ve key loga yazılmaz; hataların da yalnızca türü yazılır.
 
 ### Seed verisi
 
@@ -39,7 +56,7 @@ docker compose up --build
 make test
 ```
 
-Docker ve `make` dışında bir şey gerekmez. Testler container içinde, uygulamadan ayrı ve geçici bir PostgreSQL'e karşı çalışır.
+Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağırmaz, sahte bir sunucu kullanır. Testler container içinde, uygulamadan ayrı ve geçici bir PostgreSQL'e karşı çalışır.
 
 ## Mimari
 
@@ -55,7 +72,7 @@ Go servisleri tek imajı paylaşır.
 
 ### Kampanya metni üretme
 
-`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner.
+`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner. Başka bir sitenin sayfasından gelen istek 403 alır.
 
 ```sh
 curl -N http://localhost:8080/api/generate -d '{"brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır."}'
@@ -105,13 +122,18 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 
 Aşağıdakiler onaylanan tasarımın sınırlarıdır. Bir kısmının özelliği (onay, gönderim) henüz yazılmadı.
 
-- **Desteklenmeyen koşulu model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez.
+- **Desteklenmeyen isteği model bildirir.** Model bir koşulu sessizce atlarsa backend bunu fark edemez.
 - Kitle koşulları "ve" ile bağlanır; genel "veya" yoktur.
 - Bölgeler ("Ege bölgesi") desteklenmez, şehirler tek tek yazılır.
-- Süreli harcama ("son 90 günde 1000 TL") ve alışveriş sayısı ("en az 3 kez") desteklenmez.
+- Süreli harcama ("son 90 günde 1000 TL"), alışveriş sayısı ("en az 3 kez") ve sıralama ("en çok harcayan 100 kişi") desteklenmez.
+- Süre yalnızca "son N gün" olabilir. Takvim dönemleri ("geçen ay", "yılbaşından beri") ve "30-60 gün önce" gibi aralıklar desteklenmez.
+- Gönderim zamanı seçilemez; "yarın sabah gönder" desteklenmeyen istek sayılır.
+- **Brief'teki kanal isteği uygulanmaz.** "Yalnızca SMS at" yazılsa da SMS ve email metni birlikte üretilir.
+- Kitle belirtmeyen brief bütün kullanıcıları seçer, sonuçta bu ayrıca belirtilir.
 - Az harcayanlarla hiç alışveriş yapmayanlar tek kampanyada birlikte seçilemez.
 - **Mesajda yalnızca yüzde oranı ve bağlantı kontrol edilir.** Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. `https://` olmadan yazılmış, uzantısı yaygın olmayan bir adres de gözden kaçar.
 - **Rakamsız indirim ifadeleri yakalanmaz.** Mesaj "yarı fiyatına" veya "iki kat indirim" derse bu, brief'teki oranla karşılaştırılmaz.
+- "%30 veya 50" ve "%20-30-40" yazımlarında son sayı oran olarak tanınmaz.
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.
 - Provider'a çıkmış istek, izin geri çekilse de durdurulamaz.
@@ -119,4 +141,5 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır. Bir kısmının özelli�
 - Tek kişiselleştirme değişkeni `{{first_name}}`'dir. Ek alamaz (`{{first_name}}'e`) ve metinde başka süslü parantez kullanılamaz.
 - Yedek hitap sabittir ("Değerli Müşterimiz") ve her cümleye uymayabilir. 50 karakterden uzun isimlerin yerine de o yazılır.
 - SMS parça sayısı tahmindir; operatör farklı bir kodlama kullanabilir.
+- Başka sitelerden gelen istekler engellenir, ama DNS rebinding saldırısı (kötü niyetli bir alan adının bu bilgisayarı göstermesi) engellenmez.
 - Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

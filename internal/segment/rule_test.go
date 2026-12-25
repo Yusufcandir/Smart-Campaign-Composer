@@ -150,7 +150,7 @@ func TestUnsupportedConditionReturnsNoRule(t *testing.T) {
 
 func TestUnsupportedMessage(t *testing.T) {
 	got := (&UnsupportedError{[]string{"Ege bölgesi", "iPhone kullananlar"}}).Error()
-	for _, want := range []string{"Ege bölgesi; iPhone kullananlar", "Bölge yerine şehirleri tek tek yazabilirsiniz"} {
+	for _, want := range []string{"Bu istekler desteklenmiyor: Ege bölgesi; iPhone kullananlar", "Bölge yerine şehirleri tek tek yazabilirsiniz"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("mesajda %q yok: %s", want, got)
 		}

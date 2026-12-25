@@ -1,4 +1,4 @@
-// Package llm LLM çağrılarının arayüzünü ve key gerektirmeyen mock istemciyi tutar.
+// Package llm LLM çağrılarının arayüzünü, Claude istemcisini ve key gerektirmeyen mock'u tutar.
 package llm
 
 import (
@@ -35,7 +35,7 @@ type Request struct {
 
 var (
 	// ErrPermanent aynı isteğin yeniden denemede de başarısız olacağını söyler:
-	// geçersiz key, hatalı istek, bakiye veya harcama sınırı.
+	// geçersiz key veya model adı, hatalı istek, bakiye veya harcama sınırı.
 	ErrPermanent = errors.New("llm isteği kalıcı olarak reddedildi")
 	// ErrRefused modelin bu brief için yazmayı reddettiğini söyler.
 	ErrRefused = errors.New("model yanıt vermeyi reddetti")

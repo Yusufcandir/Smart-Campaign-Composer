@@ -174,7 +174,7 @@ Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınır
 
 - Claude yalnızca izinli alanlardan JSON üretir: şehir listesi (dahil veya hariç), son N günde ya da bugüne kadar sepete ekleme ve alışveriş, toplam harcama. Koşullar "ve" ile bağlanır.
 - Backend alanları, tipleri ve sınırları doğrular. Eksik alan da hatadır: model `days` alanını unutursa "son 30 gün" sessizce "hiç" anlamına gelmemelidir.
-- Desteklenmeyen koşul sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye giderdi. Yalnızca kitle koşulları buraya girer; indirim oranı, ton ve uzunluk girmez.
+- Desteklenmeyen istek sessizce atlanmaz, onayı engeller. Yoksa mesaj yanlış kitleye veya yanlış zamanda giderdi. Buraya kitle koşulları ve gönderim zamanı girer (karar 14); indirim oranı, ton, uzunluk ve kanal girmez.
 - Hata varsa kural hiç dönmez. Boş bir kural "bütün kullanıcılar" demek olduğundan, hatayı kontrol etmeyi unutan kod mesajı herkese gönderebilirdi. Desteklenmeyen koşul ayrı bir hata tipidir. Sorgu da içi boş koşulu "koşul yok" saymak yerine reddeder.
 - "Son 30 günde sepete ekleyip alışveriş yapmayan" ifadesinde 30 gün iki koşulu da kapsar. Arayüz bu yorumu açıkça gösterir.
 - Okunur cümle LLM'e yazdırılmaz, doğrulanmış kuraldan üretilir. Böylece çalışan sorguyla aynı şeyi söyler.
@@ -253,7 +253,21 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 - `make test` mock LLM ile çalışır ve key gerektirmez. Mock, Claude'un doğruluğunu ölçmez; yalnızca kendi kodumuzu test eder.
 - Doğruluk ayrı bir `make eval` komutuyla, gerçek API'ye karşı ölçülür. Az sayıda brief'le denenebilir, token ve tahmini maliyeti yazar, sonucu dosyaya kaydeder.
 - Eval kuralın metnini değil, sabit seed ve sabit `as_of` ile **seçtiği kullanıcı kümesini** beklenenle karşılaştırır; eksik ve fazla kişi sayısını yazar. Aynı kitleyi veren farklı yazılmış iki kural eşit sayılır.
-- Varsayılan model `claude-haiku-5-5`, ortam değişkeniyle değişir. Bütçe 2 dolar olduğu için küçük model seçildi.
+- Varsayılan model `claude-haiku-5-5`. Bütçe 2 dolar olduğu için küçük model seçildi.
+
+### Key ve model seçimi
+
+`ANTHROPIC_API_KEY` doluysa Claude, boşsa mock kullanılır. Seçim açılışta bir kez yapılır. Key yanlışsa hata gösterilir, mock'a geçilmez; pazarlamacı hazır metni gerçek sonuç sanabilirdi. Key açılışta denenmez, internet olmadan da uygulama açılır.
+
+Model `LLM_MODEL` ile değişir. `ANTHROPIC_MODEL` adını Claude Code da kullanır; bilgisayarında tanımlı olan biri uygulamayı fark etmeden başka bir modelle çalıştırırdı. Aynı nedenle SDK'nın ortam değişkenlerini kendi okuması kapalıdır.
+
+**Bedel:** `ANTHROPIC_API_KEY` adını case istediği için aynı koruma ona uygulanamaz. Terminalde tanımlı bir key `.env`'den önce gelir ve ücretli çağrı başlatır. README bunu söyler, açılış logu seçilen modeli yazar.
+
+### Testler
+
+Claude istemcisi, gerçek SDK sahte bir HTTP sunucusuna bağlanarak test edilir. Şemayla `segment.Parse` ve içerik doğrulaması ayrışamaz: test, giden istekteki şemadan örnekler üretir ve alan, tip veya `null` izni farklıysa kalır.
+
+**Bedel:** Şemayı gerçek API'nin kabul ettiğini ve prompt'ların doğruluğunu bu testler göstermez.
 
 ## 14. LLM entegrasyonu
 
@@ -261,7 +275,7 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 
 İki ayrı çağrı yapılır:
 
-1. **Segment:** Stream edilmez. JSON doğrulanır; toplam kişi, SMS alacak ve email alacak kişi sayısı gösterilir. Kural geçersizse, desteklenmeyen koşul varsa veya kitle 0 kişiyse ikinci çağrı yapılmaz ve nedeni gösterilir.
+1. **Segment:** Parçaları ekrana gönderilmez, yanıtın tamamı beklenir. JSON doğrulanır; toplam kişi, SMS alacak ve email alacak kişi sayısı gösterilir. Kural geçersizse, desteklenmeyen istek varsa veya kitle 0 kişiyse ikinci çağrı yapılmaz ve nedeni gösterilir.
 2. **İçerik:** SMS metni, email konusu ve email gövdesi tek bir JSON olarak stream edilir. Backend gelen parçalardan alan metinlerini ayıklayıp ekrana aktarır.
 
 Ekranda akan metin yalnızca taslaktır. Stream bitince JSON'un tamamı ayrıştırılıp doğrulanır ve ekrandaki metnin yerine geçer. Yalnızca bu son hali kaydedilir ve onaylanabilir.
@@ -282,6 +296,34 @@ Tarayıcı `POST /api/generate` ile tek istek atar, yanıt SSE biçiminde akar. 
 
 Brief 1-2.000 karakter olmalıdır, değilse stream başlamadan 400 döner. 2.000 karakter bir kampanya isteği için fazlasıyla yeter; sınır, tek istekte harcanabilecek token'ı ve prompt injection için kullanılabilecek alanı kısıtlar. Veritabanındaki sınırla aynıdır, üretilen kampanya kaydedilirken reddedilmez.
 
+### Claude isteği
+
+| Ayar | Değer | Neden |
+|---|---|---|
+| Düşünme | Varsayılan (açık) | Koşulları ayırmak çok adımlı bir iş; [kapatmak böyle işlerde kaliteyi düşürür](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off) |
+| `effort` | İki çağrıda da `medium` | [Önerilen başlangıç](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#use-effort-to-control-thinking). `low` daha ucuz olabilir, ama atlanan bir koşul mesajı yanlış kişilere götürür |
+| `max_tokens` | Segment 4.096, içerik 8.192 | Düşünme bu sınıra dahildir. Sınır, tek çağrının en yüksek maliyetini de belirler |
+
+Prompt'lar ve şemalar `internal/llm/prompts` altındadır. Şemada iki tercih vardır:
+
+- **81 il şemaya yazılmaz.** Model listeden seçmek zorunda kalsaydı `Kadıköy`'ü `İstanbul` yapabilirdi.
+- **Alan sırası korunur.** Model alanları şemadaki sırayla yazar; `unsupported` kuraldan, SMS email'den önce gelir.
+
+**Alternatif:** API'yi SDK olmadan çağırmak. Dolaylı bağımlılıkları azaltırdı, ama stream ayrıştırma ve hata tipleri elle yazılırdı.
+
+### Kitle dışındaki istekler
+
+| Brief | Davranış | Neden |
+|---|---|---|
+| "Yarın sabah gönder" | Desteklenmeyen istek | Zamanlama yok; atlansaydı mesaj onaydan hemen sonra giderdi |
+| "Cuma başlayan indirimi duyur" | Desteklenir | Kampanyanın tarihidir, gönderim zamanı değildir |
+| "Yalnızca SMS at" | İki metin de üretilir | Üretim kanala göre değişmez |
+| "2000 TL üzeri" | 2000 dahil | Okunur cümle "en az 2.000 TL" yazar |
+| "Geçen ay", "yılbaşından beri", "30-60 gün önce" | Desteklenmeyen istek | Son N gün değildir; güne çevirmek başka kişileri seçerdi |
+| Kitle yazmıyor | Bütün kullanıcılar, uyarıyla | Pazarlamacı uyarıyı onaydan önce görür |
+
+**Bedel:** Bu ayrımları model yapar, backend denetleyemez.
+
 ### Hatalı veya eksik çıktı
 
 | Durum | Davranış |
@@ -290,7 +332,7 @@ Brief 1-2.000 karakter olmalıdır, değilse stream başlamadan 400 döner. 2.00
 | Zaman aşımı, bağlantı hatası, geçici API hatası | Bir kez daha denenir |
 | 429 ve 529 | `retry-after` kadar, yoksa 2 saniye beklenip bir kez daha denenir. `retry-after` 10 saniyeden uzunsa beklenmez, süre söylenerek hata gösterilir |
 | Yarıda kesilen veya token sınırına takılan stream | Ekrandaki taslak silinir, baştan bir kez daha denenir |
-| Kalıcı hata: geçersiz key, hatalı istek, bakiye, harcama sınırı | Yeniden denenmez |
+| Kalıcı hata: geçersiz key, yanlış model adı, hatalı istek, bakiye, harcama sınırı | Yeniden denenmez |
 | Model reddi | Yeniden denenmez, brief'in değiştirilmesi istenir |
 | İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir |
 | Tarayıcı bağlantısı kopar veya 5 saniye veri okumaz | Model çağrısı veya bekleme iptal edilir, yeniden denenmez |
@@ -301,6 +343,22 @@ Her çağrı için toplam en fazla iki deneme yapılır. Yarım çıktı hiçbir
 **Neden 10 saniye:** Ekran başında bir kişi bekliyor. Bundan uzun bir beklemede ne kadar süreceğini söyleyip kararı ona bırakmak, donmuş gibi duran bir ekrandan iyidir. SDK'nın kaynak kodunda da `retry-after` yoksa bekleme en çok 8 saniyedir.
 
 **Bedel:** İptal edilen isteğin faturasının tam nerede durduğunu Claude dokümanı söylemiyor; o ana kadar üretilen token'lar ücretlendirilebilir.
+
+Yanıt yalnızca `end_turn` ile bittiyse tam sayılır. Sunucu bağlantıyı erken ama düzgün kapatırsa SDK hata vermez; bitiş nedenine bakılmasa yarım metin tam sanılırdı.
+
+### Log
+
+Her Claude çağrısı tek satır yazar: çağrı, model, süre, girdi, çıktı ve düşünme token'ları, bitiş nedeni, istek kimliği. Hatalarda metin değil tür, HTTP kodu ve hata kodu yazılır.
+
+**Neden:** API'nin hata metni isteğin bir parçasını, bizim doğrulama hatalarımız brief'ten sözcükler içerebilir.
+
+**Bedel:** Geçersiz çıktının ayrıntısı logda bulunmaz, yalnızca ekranda görünür. Bağlantı hatasının nedeni (DNS, sertifika) de loga yazılmaz.
+
+### Başka sitelerden gelen istekler
+
+Go'nun `http.CrossOriginProtection` koruması bütün API'yi sarar. Giriş ekranı olmadığından, koruma olmasaydı tarayıcıda açık başka bir sayfa pazarlamacının haberi olmadan üretim başlatıp token harcatabilirdi. Tarayıcı başlığı taşımayan istekler (`curl`) geçer.
+
+**Bedel:** DNS rebinding engellenmez; bunun için izinli alan adı listesi gerekirdi.
 
 ### Uzunluk sınırı
 
@@ -338,7 +396,7 @@ Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten 
 
 Brief güvenilmeyen girdidir. Katmanlar:
 
-1. **Girdi:** Brief'in uzunluğu sınırlıdır. Talimatlardan ayrı, veri olarak gönderilir. Bu katman tek başına güvenilir değildir.
+1. **Girdi:** Brief'in uzunluğu sınırlıdır. System prompt'a girmez, user mesajında bir JSON değeri olarak gönderilir. Bu katman tek başına güvenilir değildir.
 2. **Yetki:** Modelin aracı, veritabanı erişimi ve gizli bilgisi yoktur. Kullanıcı verisi modele gönderilmez, isim `{{first_name}}` olarak kalır.
 3. **Segment:** İzinli alan listesi ve parametreli SQL (karar 11). Kanal iznini her zaman backend uygular.
 4. **İçerik:** Bilinmeyen değişken veya brief'te olmayan bağlantı içeren çıktı reddedilir. Bağlantılar karşılaştırılırken yalnızca alan adında büyük-küçük harf farkı yok sayılır; `bit.ly/Ab3X` ile `bit.ly/ab3x` farklı yerlere gidebilir. `https://` olmadan yazılan adresler yaygın uzantılardan (`.com`, `.ly` gibi) tanınır; listede olmayan bir uzantı yakalanmaz. Email düz metindir, arayüz metni HTML olarak işlemez.
@@ -349,11 +407,11 @@ Brief güvenilmeyen girdidir. Katmanlar:
 **Garanti edilemeyen:**
 
 - Şemaya uyan ama yanlış bir segment veya uygunsuz bir metin üretilmesi. Yalnızca insan onayı yakalar.
-- Desteklenmeyen koşulun bildirilmesi. Bunu model bildirir; sessizce atlarsa backend bilemez. Bu yüzden kural brief'in yanında gösterilir ve eval'de böyle brief'ler bulunur.
+- Desteklenmeyen isteğin bildirilmesi. Bunu model bildirir; sessizce atlarsa backend bilemez. Bu yüzden kural brief'in yanında gösterilir ve eval'de böyle brief'ler bulunur.
 
 ### Claude dokümanından bulgular
 
-24 Aralık 2026'da okundu. Gerçek istemci henüz yazılmadı, bu bulgulara göre yazılacak.
+24-25 Aralık 2026'da okundu. İstemci bu bulgulara göre yazıldı, ama gerçek API'ye karşı henüz denenmedi.
 
 | Konu | Bulgu | Sonuç |
 |---|---|---|
@@ -364,7 +422,7 @@ Brief güvenilmeyen girdidir. Katmanlar:
 | [Hata tipleri](https://platform.claude.com/docs/en/api/errors) | Aylık harcama sınırı da 429 döner, `enforced_spend_limit_reached` koduyla ayrılır. Stream içindeki hatada HTTP kodu 200 görünür | Kalıcı hata yalnızca HTTP koduna bakılarak belirlenmez; hata koduna ve tipine de bakılır |
 | [SDK retry](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#retries) | Varsayılan 2 yeniden deneme yapar, stream içindeki hatayı denemez | SDK retry'ı kapatılır, denemeyi ve beklemeyi tek yerden biz yönetiriz |
 | [SDK süreleri](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/go#timeouts) | Stream'in toplam süresine sınır koymaz | Deneme başına segment için 30, içerik için 60 saniye. Tahmindir, gerçek çağrıyla ölçülecek |
-| [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide) | Düşünme varsayılan açıktır ve token sınırına dahildir | Token sınırı ve `effort` gerçek istemciyle birlikte seçilecek |
+| [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide) | Düşünme varsayılan açıktır ve token sınırına dahildir | Token sınırı düşünmeye yer bırakır. İçerikte ilk harf düşünme bitince gelir |
 
 ## 15. Seed verisi ve tarihler
 

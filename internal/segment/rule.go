@@ -53,14 +53,15 @@ type TotalSpend struct {
 // Everyone kuralın hiç koşulu olmadığını söyler.
 func (r Rule) Everyone() bool { return r == Rule{} }
 
-// UnsupportedError brief'te desteklenmeyen kitle koşulları olduğunu söyler.
+// UnsupportedError brief'te desteklenmeyen istekler olduğunu söyler: kitle koşulu veya
+// gönderim zamanı.
 // Modele geri sorulmaz, pazarlamacıya gösterilir.
 type UnsupportedError struct{ Conditions []string }
 
 func (e *UnsupportedError) Error() string {
-	return "Bu kitle koşulları desteklenmiyor: " + strings.Join(e.Conditions, "; ") + ". " +
-		"Brief'i düzenleyip yeniden deneyin. Kullanılabilen koşullar: şehir, sepete ekleme, " +
-		"alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."
+	return "Bu istekler desteklenmiyor: " + strings.Join(e.Conditions, "; ") + ". " +
+		"Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, " +
+		"sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."
 }
 
 // Parse LLM çıktısını doğrular. Hata varsa kural her zaman nil'dir; boş bir Rule
@@ -76,7 +77,7 @@ func Parse(data []byte) (*Rule, error) {
 		return nil, err
 	}
 	if len(unsupported) > maxUnsupported {
-		return nil, fmt.Errorf("unsupported en fazla %d koşul içerebilir", maxUnsupported)
+		return nil, fmt.Errorf("unsupported en fazla %d istek içerebilir", maxUnsupported)
 	}
 	for _, text := range unsupported {
 		if err := checkText("unsupported", text); err != nil {

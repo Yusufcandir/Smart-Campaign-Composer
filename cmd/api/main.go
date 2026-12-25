@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,22 +35,41 @@ func run() error {
 	}
 	defer pool.Close()
 
-	slog.Info("llm selected", "model", llm.MockName)
+	client, model := newLLM(os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("LLM_MODEL"))
+	slog.Info("llm selected", "model", model)
 	generator := &generate.Generator{
-		Client: llm.Mock{Delay: 30 * time.Millisecond},
-		Model:  llm.MockName,
+		Client: client,
+		Model:  model,
 		Audience: func(ctx context.Context, rule *segment.Rule) ([]segment.Recipient, error) {
 			return segment.Audience(ctx, pool, rule, time.Now())
 		},
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", service.Health(pool.Ping))
-	mux.HandleFunc("POST /api/generate", generate.Handler(ctx, generator))
-
 	ln, err := net.Listen("tcp", ":8080")
 	if err != nil {
 		return err
 	}
-	return service.Serve(ctx, ln, mux)
+	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), generate.Handler(ctx, generator)))
+}
+
+// newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
+// yanlışsa hata görünür, mock'a geçilmez.
+func newLLM(key, model string) (client llm.Client, name string) {
+	key, model = strings.TrimSpace(key), strings.TrimSpace(model)
+	if key == "" {
+		return llm.Mock{Delay: 30 * time.Millisecond}, llm.MockName
+	}
+	if model == "" {
+		model = llm.DefaultModel
+	}
+	return llm.NewClaude(key, model), model
+}
+
+// routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
+// olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
+func routes(health, generate http.HandlerFunc) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("POST /api/generate", generate)
+	return http.NewCrossOriginProtection().Handler(mux)
 }

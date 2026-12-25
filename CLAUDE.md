@@ -18,7 +18,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
 - `internal/segment`: LLM'in kitle kuralını doğrulama, okunur cümle ve alıcı sorgusu. Sorgu metni sabittir, içine değer eklenmez
 - `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email konusu sınırları
-- `internal/llm`: LLM arayüzü ve mock; arayüz tek deneme yapar
+- `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi ve `POST /api/generate` olay akışı
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir
@@ -35,5 +35,6 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - Şema değişikliği `internal/db/migrations` altında yeni numaralı dosyadır; commit edilmiş migration değiştirilmez.
 - İmaj sürümleri tam yazılır, `latest` kullanılmaz.
 - İmaja yeni bir kaynak klasörü girecekse `.dockerignore` izin listesine eklenir.
-- Testler Docker dışında araç ve API key istemez.
+- Testler Docker dışında araç ve API key istemez. Gerçek Claude'a isteği yalnızca geliştirici atar.
+- Loga brief, üretilen metin, key ve LLM hata metni yazılmaz; hatanın yalnızca türü yazılır.
 - Kod İngilizce, yorumlar ve dokümanlar Türkçe yazılır.
