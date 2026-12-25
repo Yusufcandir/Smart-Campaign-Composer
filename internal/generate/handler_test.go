@@ -151,7 +151,8 @@ func readUntil(t *testing.T, r io.Reader, want string) {
 	for !strings.Contains(got.String(), want) {
 		n, err := r.Read(buf)
 		got.Write(buf[:n])
-		if err != nil {
+		// Read son veriyi EOF ile birlikte dönebilir.
+		if err != nil && !strings.Contains(got.String(), want) {
 			t.Fatalf("%q gelmeden bitti: %v\n%s", want, err, got.String())
 		}
 	}
