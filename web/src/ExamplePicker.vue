@@ -3,7 +3,7 @@ import type { Preview } from './api'
 
 defineProps<{ channel: 'sms' | 'email'; examples: Preview['examples'] }>()
 const kind = defineModel<string>({ required: true })
-const labels = { first: 'İlk alıcı', longest: 'En uzun metin', fallback: 'İsmi olmayanlar' }
+const labels = { first: 'İsmi olan ilk alıcı', longest: 'En uzun metin', fallback: 'İsmi olmayanlar' }
 </script>
 
 <template>

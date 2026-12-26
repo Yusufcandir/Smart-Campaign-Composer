@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor.** Düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor, metni ve kanalları orada değiştiriliyor.** Onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -92,7 +92,11 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
-- Önizlemede ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni seçilir; uzunluklar, SMS parça sayısı, uyarılar ve onay engelleri yazar. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
+- Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni seçilir; uzunluklar, SMS parça sayısı, uyarılar ve onay engelleri yazar. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
+- "Düzenle" SMS metnini, email konusunu ve email metnini açar. Telefon ve email kutusu yazarken değişir; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
+- Kanal kutusu basınca kaydeder. Son açık kanal kapatılamaz, metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür ve kanal açılınca aynı metinle döner.
+- Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
+- Kaydın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve değişikliğin kaydedilip kaydedilmediğini söyler.
 - Metin üretilirken yeniden yazıldıysa sonuçta sebebi kalır. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
 - Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.
@@ -155,7 +159,8 @@ curl http://localhost:8080/api/campaigns/1
 | `preview.recipients`, `messages`, `sms`, `email` | **Bugünkü** kitlede kişi ve mesaj sayısı, en uzun metin, sınırı aşan kişi, yedek hitap görecek kişi, SMS parça sayısı |
 | `version.audience` | Okunur kitle cümlesi; onaydan sonra da gelir |
 | `preview.limits` | SMS, email konusu ve email gövdesi için `limit` (karakter sınırı) ve `longest_name` (metne yerleşen en uzun ismin uzunluğu, yedek hitap dahil). Kapalı kanalda da doludur |
-| `preview.examples` | Her kanal için ilk alıcının metni, en uzun metin ve varsa yedek hitaplı metin |
+| `preview.examples` | Her kanal için ismi olan ilk alıcının metni (`first`), en uzun metin (`longest`) ve yedek hitaplı metin (`fallback`). Kimsenin kullanılabilir ismi yoksa `first`, yedek hitap gören yoksa `fallback` gelmez |
+| `preview.everyone` | `true` ise kitle koşulu yoktur, bütün kullanıcılar seçilmiştir. `warnings` bunu tekrarlamaz |
 | `preview.current` | `false` ise kitle kayıttan sonra değişmiştir, önizleme yenilenmelidir |
 | `preview.warnings` | Dikkat edilmesi gerekenler |
 | `preview.blockers`, `approvable` | Kampanyanın onaylanmasına engel olan durumlar; yoksa `approvable` `true` olur. |

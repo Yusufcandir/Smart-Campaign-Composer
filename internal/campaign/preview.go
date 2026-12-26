@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
@@ -12,7 +13,7 @@ type (
 	preview struct {
 		Current    bool          `json:"current"` // kitle versiyon kaydedildiğinden beri aynı
 		Approvable bool          `json:"approvable"`
-		Everyone   bool          `json:"everyone"`
+		Everyone   bool          `json:"everyone"` // kitle koşulu yok; warnings bunu tekrarlamaz
 		Recipients int           `json:"recipients"`
 		Messages   int           `json:"messages"`
 		SMS        *smsPreview   `json:"sms"` // kanal kapalıysa null
@@ -48,7 +49,7 @@ type (
 	}
 	example struct {
 		Channel string `json:"channel"`
-		Kind    string `json:"kind"` // first, longest veya fallback
+		Kind    string `json:"kind"` // first (ismi olan ilk alıcı), longest veya fallback
 		Subject string `json:"subject,omitempty"`
 		Body    string `json:"body"`
 	}
@@ -73,9 +74,6 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 	}
 	if !p.Current {
 		p.Blockers = append(p.Blockers, changed)
-	}
-	if p.Everyone {
-		p.Warnings = append(p.Warnings, "Kitle koşulu yok, bütün kullanıcılar seçildi.")
 	}
 	if p.Recipients == 0 {
 		p.Blockers = append(p.Blockers, nobody)
@@ -150,7 +148,8 @@ func channelNames(recipients []segment.Recipient) (sms, email []string) {
 	return sms, email
 }
 
-// addExamples ilk alıcının metnini, en uzun metni ve varsa yedek hitaplı metni ekler.
+// addExamples ismi olan ilk alıcının metnini, en uzun metni ve yedek hitaplı metni ekler. Kimsenin
+// ismi yoksa birincisi, herkesin ismi varsa sonuncusu olmaz.
 func (p *preview) addExamples(channel string, names []string, fallback int,
 	render func(name string) (subject, body string), longest example) {
 	if len(names) == 0 {
@@ -159,11 +158,13 @@ func (p *preview) addExamples(channel string, names []string, fallback int,
 	add := func(kind, subject, body string) {
 		p.Examples = append(p.Examples, example{channel, kind, subject, body})
 	}
-	subject, body := render(names[0])
-	add("first", subject, body)
+	if i := slices.IndexFunc(names, message.HasName); i >= 0 {
+		subject, body := render(names[i])
+		add("first", subject, body)
+	}
 	add("longest", longest.Subject, longest.Body)
 	if fallback > 0 {
-		subject, body = render("")
+		subject, body := render("")
 		add("fallback", subject, body)
 	}
 }

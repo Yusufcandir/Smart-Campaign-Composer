@@ -50,6 +50,12 @@ interface Length {
   over_limit: number // sınırı aşan kişi
 }
 
+// En uzun hâl: isim dışındaki karakterler + değişken sayısı * longest_name.
+export interface Limit {
+  limit: number
+  longest_name: number
+}
+
 export interface Preview {
   current: boolean // kitle versiyon kaydedildiğinden beri aynı
   everyone: boolean
@@ -57,7 +63,7 @@ export interface Preview {
   messages: number
   sms: (Length & { recipients: number; fallback: number; max_parts: number; total_parts: number }) | null // kanal kapalıysa null
   email: { recipients: number; fallback: number; subject: Length; body: Length } | null
-  limits: Record<keyof Texts, { limit: number }>
+  limits: Record<keyof Texts, Limit>
   examples: { channel: 'sms' | 'email'; kind: 'first' | 'longest' | 'fallback'; subject?: string; body: string }[]
   warnings: string[]
   blockers: string[]
@@ -67,6 +73,7 @@ export interface Campaign {
   brief: string
   approved: { approved_at: string; messages: number } | null
   version: {
+    id: number
     audience: string
     recipients: number // kaydedildiği andaki kişi sayısı
     sms: { enabled: boolean; body: string }
@@ -88,6 +95,38 @@ export async function getCampaign(id: string): Promise<{ campaign: Campaign } | 
   } catch (error) {
     if ((error as Error).name === 'TimeoutError') return { error: 'Sunucu 10 saniye içinde cevap vermedi.', retry: true }
     return { error: 'Sunucudan cevap alınamadı. Uygulamanın açık olduğunu kontrol edin.', retry: true }
+  }
+}
+
+// Edit kaydedilecek metinlerdir; null kanalı kapatır.
+export interface Edit {
+  sms: { body: string } | null
+  email: { subject: string; body: string } | null
+}
+
+export interface SaveError {
+  code: string // sunucunun kodu; "unknown" ise cevap gelmedi, kaydın yapılıp yapılmadığı bilinmiyor
+  message: string
+  fields?: Record<string, string> // "sms.body" gibi alan ve sorunu
+}
+
+export async function saveVersion(id: string, base: number, edit: Edit): Promise<{ campaign: Campaign } | SaveError> {
+  try {
+    const response = await fetch(`/api/campaigns/${id}/versions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_version_id: base, ...edit }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) // 403 JSON değildir
+      return error?.code ? error : { code: 'http', message: `Sunucu isteği kabul etmedi (HTTP ${response.status}).` }
+    }
+    const campaign: Campaign = await response.json()
+    if (!campaign.version) throw new Error('version yok')
+    return { campaign }
+  } catch {
+    return { code: 'unknown', message: 'Sunucudan cevap gelmedi.' }
   }
 }
 

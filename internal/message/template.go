@@ -79,6 +79,12 @@ func displayName(firstName string) (name string, fallback bool) {
 	return name, false
 }
 
+// HasName ismin mesajda kullanılabileceğini söyler; kullanılamazsa yedek hitap yazılır.
+func HasName(firstName string) bool {
+	_, fallback := displayName(firstName)
+	return !fallback
+}
+
 // blank görünen hiçbir karakter olmadığını söyler. Sıfır genişlikli boşluk da görünmez.
 func blank(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) })

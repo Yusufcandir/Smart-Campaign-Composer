@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -104,13 +105,16 @@ func TestSavedCampaignCanBeRead(t *testing.T) {
 // Sayfanın testleri kampanyayı bu dosyalardan okur; cevap değişirse dosyalar da güncellenmelidir.
 func TestPageReadsRealCampaign(t *testing.T) {
 	pool, d := setup(t)
-	compare := func(file string, id int64) {
+	matches := func(file, got string) {
 		t.Helper()
-		got := get(pool, id).Body.String()
 		want, err := os.ReadFile("../../web/src/testdata/" + file)
 		if err != nil || got != string(want) {
 			t.Errorf("web/src/testdata/%s güncel değil (%v):\n%s", file, err, got)
 		}
+	}
+	compare := func(file string, id int64) {
+		t.Helper()
+		matches(file, get(pool, id).Body.String())
 	}
 	id, version := create(t, pool, d)
 	compare("campaign.json", id)
@@ -126,6 +130,28 @@ func TestPageReadsRealCampaign(t *testing.T) {
 	id, _ = create(t, pool, d)
 	exec(t, pool, `UPDATE campaign_versions SET email_enabled = false WHERE campaign_id = 2`)
 	compare("campaign-blocked.json", id)
+
+	// Düzenleme cevapları: sayacın karşılaştırılacağı üç metin ve sayfanın ayırdığı hatalar.
+	d.Rule = istanbul
+	id, version = create(t, pool, d)
+	var answers strings.Builder
+	edit := func(sms, email string) {
+		rec := post(pool, id, request(version, sms, email))
+		answers.WriteString(regexp.MustCompile(`"as_of":"[^"]*"`).ReplaceAllString(rec.Body.String(), `"as_of":"2026-12-25T11:00:00Z"`))
+		if rec.Code == http.StatusCreated {
+			version = getCampaign(t, pool, id).Version.ID
+		}
+	}
+	edit(`{"body": "İsim geçmeyen metin"}`, `{"subject": "Konu", "body": "Gövde"}`)
+	edit(`{"body": "{{first_name}}, merhaba {{first_name}}!"}`, `{"subject": "{{first_name}} için", "body": "{{first_name}}\n{{first_name}}"}`)
+	edit(`{"body": "Merhaba {{first_name}} 😀👍"}`, `{"subject": "🎉 Konu", "body": "Gövde 😀"}`)
+	edit(`{"body": "{{ad}}"}`, `{"subject": " ", "body": "Gövde"}`)
+	version--
+	edit(newSMS, newEmail)
+	version++
+	approveVersion(pool, id, version)
+	edit(newSMS, newEmail)
+	matches("edits.jsonl", answers.String())
 }
 
 // Kural da saklanır; yanlış okunsaydı önizleme başka bir kitleyi sayardı.

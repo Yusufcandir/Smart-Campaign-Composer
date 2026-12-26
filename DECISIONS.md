@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, tip kontrolü ve testlerdir. Düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, tip kontrolü ve testlerdir. Onay ekranı henüz yazılmadı; onunla ilgili başlıklar onaylanmış kararlardır.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -868,11 +868,15 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Tek kaynak API'dir.** Üretimden sonra da, yenilenince de, link açılınca da sayfa `GET /api/campaigns/{id}` cevabını gösterir. Üretimin son metni yalnızca bu cevap gelene kadar ve cevap alınamazsa ekrandadır.
 
-**Üç örnek tek kutuda.** İlk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı telefon ve email kutusunda gösterilir. **Neden:** Üç SMS'i bir telefonda alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
+**Üç örnek tek kutuda.** İsmi olan ilk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı telefon ve email kutusunda gösterilir. **Neden:** Üç SMS'i bir telefonda alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
 
 **Alternatif:** Üç kutuyu birlikte göstermek. Hepsi bir bakışta görünürdü, ama dar ekranda altı kutu alt alta gelirdi.
 
 **Bedel:** Diğer örnekleri görmek için seçim yapılır. En uzun uzunluk ve ismi olmayan kişi sayısı bu yüzden seçimden bağımsız yazılır.
+
+**İlk örnek, kullanılabilir ismi olan ilk kişidir.** **Neden:** Kitlenin ilk kişisinin ismi yoksa ekran "Değerli Müşterimiz" ile açılıyor, isim yerleştirme bozuk sanılıyordu. Kimsenin ismi yoksa bu örnek hiç gelmez; kutu ismi olmayanların metniyle, metinde isim geçmiyorsa en uzun metinle açılır. **Bedel:** İlk örnek listenin gerçekten ilk kişisi olmayabilir, etiketi bu yüzden "İsmi olan ilk alıcı"dır.
+
+**Bütün kullanıcıların seçildiği bir kez yazar.** API bunu `everyone` alanıyla bildirir, sayfa kitlenin yanında gösterir; `warnings` listesinde ayrıca yoktur. **Bedel:** API'yi doğrudan kullanan `everyone` alanına bakmalıdır.
 
 **Seçim ve sayılar kutunun altındadır.** Üretimden sonra yüklenince kutunun üstüne girseydi mesajı aşağı iterdi.
 
@@ -902,9 +906,32 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 Tarayıcıya giden tek paket Vue'dur. Router, durum yönetimi, CSS ve SSE kütüphanesi eklenmez: iki adres vardır ve akışı okumak kısa bir koddur. **Bedel:** Bunlar elle yazılır ve test edilir. Renkler, yazı boyutları ve boşluklar CSS değişkenleriyle tek dosyada tanımlanır.
 
+### Metin düzenleme
+
+**Yazılan metin hemen görünür.** Telefon ve email kutusu düzenlenirken şablonu gösterir, isim yerleştirilmez. **Neden:** İsim yerleştirme kuralları sunucudadır; tarayıcıda ikinci kez yazılsaydı gidecek metinden farklı bir şey gösterebilirdi. Kayıttan sonra gerçek örnekler döner.
+
+**Sınır aşımı** yazarken söylenir ama kaydı engellemez (karar 9). Ekran okuyucu sayacı her tuşta değil, yalnızca sınır geçildiğinde okur.
+
+**Geçersiz alan:** Sunucunun hatası alanın altına yazılır, odak ilk hatalı alana gider, metin durur. Kurallar tarayıcıda tekrarlanmaz. **Bedel:** Hata ancak "Kaydet"e basınca görünür.
+
+**Kaydın cevabı gelmezse** kayıt yapılmış olabilir. Sayfa 10 saniye bekler, sonra kampanyayı yeniden okur:
+
+| Okunan | Görünen |
+|---|---|
+| Yeni versiyon, içeriği gönderilenle aynı | Kaydedilmiş sayılır |
+| Versiyon değişmemiş | Kaydedilmemiş görünüyor, metin durur, yeniden denenebilir |
+| Yeni versiyon, içeriği farklı | Aşağıdaki çakışma ekranı |
+| Kampanya da okunamadı | Kaydedilip kaydedilmediği bilinmiyor, metin durur |
+
+Aynı karşılaştırma `stale_version` cevabında da yapılır: ilk kayıt yazılmış, cevabı kaybolmuşsa ikinci basış çakışma gibi görünmez. **Alternatif:** Kaydı kendiliğinden yeniden göndermek. İlki yazıldıysa kendi versiyonuyla çakışırdı. **Bedel:** Başkası tam aynı metni kaydettiyse o da "kaydedildi" sayılır; içerik aynı olduğu için sonuç değişmez.
+
+**Kaydedilmemiş değişiklik** varken "Brief'e dön", geri düğmesi, sekmeyi kapatmak ve yenilemek onay ister. Bu sırada biten bir üretim de sormadan yeni kampanyaya geçmez. Tarayıcı geri tuşunu engelletmez; adres değiştikten sonra sorulur, vazgeçilirse aynı adres geçmişe yeniden eklenir. **Bedel:** Vazgeçilince tarayıcının ileri geçmişi silinir. Yazılan metin saklanmaz, onaylanan çıkışta kaybolur.
+
 ### Kanal kutuları hemen kaydeder
 
 Kutuya basmak yeni bir versiyon kaydeder, gidecek mesaj sayısı onay düğmesinin yanında güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür, çünkü kaydedilemez; değiştirmek için önce kanal açılır.
+
+Kampanya başka yerde değiştirildiyse kutunun isteği yeniden gönderilmez: son versiyon gösterilir, pazarlamacı kanalı yeniden seçer. Onaylanmış kampanyada kutular ve düzenleme yoktur.
 
 **Alternatif:** Seçimi metinle birlikte "Kaydet" düğmesine bırakmak. Daha az versiyon yazardı, ama düğmenin yanındaki sayı kaydedilene kadar eski kalırdı.
 
@@ -921,6 +948,11 @@ Mesaj sayısı düğmenin üstünde yazar, gönderimin geri alınamayacağı yan
 ### Kayıtta `stale_version`
 
 Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam edileceğini pazarlamacı seçer.
+
+- **Benim metnimle devam et:** Metin düzenleme ekranında açılır, "Kaydet"e basınca son versiyonun üstüne yazılır.
+- **Kanallar:** Son versiyonun kanal seçimi geçerli olur ve farklıysa bu ekranda yazar. Orada kapatılmış kanala yazılan metin kaydedilemez. Pazarlamacıda kapalı olup orada açılmış kanalın metni son versiyondan gelir.
+- **Eski sayılar ve uyarılar** bu ekranda gizlenir, çünkü ikisi de geçersiz kalan versiyona aittir.
+- **`already_approved`:** Seçim sorulmaz, onaylanan versiyon gösterilir ve değişikliğin kaydedilmediği yazar.
 
 **Alternatif:** Son versiyonu doğrudan yüklemek. Yazılan metin kaybolurdu.
 

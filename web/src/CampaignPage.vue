@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { getCampaign, type Audience, type Campaign, type Texts } from './api'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { getCampaign, saveVersion, type Audience, type Campaign, type Edit, type Texts } from './api'
 import AudienceSummary from './AudienceSummary.vue'
 import type { Generated } from './BriefForm.vue'
+import ConflictView from './ConflictView.vue'
+import EditForm from './EditForm.vue'
 import ExamplePicker from './ExamplePicker.vue'
 import MessageTexts from './MessageTexts.vue'
 
@@ -39,6 +41,131 @@ onMounted(() => {
 
 const preview = computed(() => campaign.value?.preview)
 
+type Channel = 'sms' | 'email'
+type Version = Campaign['version']
+const names = { sms: 'SMS', email: 'Email' }
+const draft = ref<Texts>() // yalnızca düzenlenirken vardır
+const conflict = ref<Campaign>() // düzenlerken başka yerde kaydedilen son versiyon
+const saving = ref(false)
+const pending = ref<Channel>() // açılıp kapatılması kaydedilen kanal
+const saveError = ref('')
+const errors = ref<Record<string, string>>({})
+const message = ref('')
+const editButton = ref<HTMLButtonElement>()
+
+const savedTexts = (v: Version): Texts => ({ sms: v.sms.body, email_subject: v.email.subject, email_body: v.email.body })
+const toEdit = (v: Version, t = savedTexts(v)): Edit => ({
+  sms: v.sms.enabled ? { body: t.sms } : null,
+  email: v.email.enabled ? { subject: t.email_subject, body: t.email_body } : null,
+})
+const same = (a: Edit, b: Edit) => JSON.stringify(a) === JSON.stringify(b)
+
+const dirty = computed(() => {
+  const v = campaign.value?.version
+  return !!v && !!draft.value && (!!conflict.value || !same(toEdit(v, draft.value), toEdit(v)))
+})
+defineExpose({ dirty })
+const warnOnExit = (event: BeforeUnloadEvent) => {
+  if (dirty.value) event.preventDefault()
+}
+addEventListener('beforeunload', warnOnExit)
+onUnmounted(() => removeEventListener('beforeunload', warnOnExit))
+
+// focus alanı kimliğiyle bulur; alan ancak ekran güncellenince vardır.
+async function focus(id: string) {
+  await nextTick()
+  document.getElementById(id)?.focus()
+}
+const focusFirstField = () => focus(campaign.value!.version.sms.enabled ? 'sms.body' : 'email.subject')
+
+function edit() {
+  if (saving.value) return
+  draft.value = savedTexts(campaign.value!.version)
+  message.value = saveError.value = ''
+  focusFirstField()
+}
+
+async function show(c: Campaign, text: string) {
+  campaign.value = c
+  draft.value = conflict.value = undefined
+  errors.value = {}
+  message.value = text
+  await nextTick()
+  if (editButton.value) editButton.value.focus()
+  else title.value?.focus() // onaylanmış kampanyada düğme yoktur
+}
+
+// save başarısızsa nedeni yazar. Cevap gelmediyse kayıt yapılmış olabilir, son hâl sunucudan okunur.
+async function save(request: Edit, done: string) {
+  if (saving.value) return
+  saving.value = true
+  saveError.value = message.value = ''
+  errors.value = {}
+  const base = campaign.value!.version.id
+  const result = await saveVersion(props.id, base, request)
+  if ('campaign' in result) await show(result.campaign, done)
+  else if (['unknown', 'stale_version', 'already_approved'].includes(result.code)) await reconcile(request, base, result.message, done)
+  else {
+    saveError.value = result.message
+    errors.value = result.fields ?? {}
+    const first = ['sms.body', 'email.subject', 'email.body'].find((name) => name in errors.value)
+    if (first) focus(first)
+  }
+  saving.value = false
+}
+
+async function reconcile(request: Edit, base: number, reason: string, done: string) {
+  const result = await getCampaign(props.id)
+  if (!('campaign' in result)) {
+    saveError.value = `${reason} Son hâli de okunamadı, değişikliğin kaydedilip kaydedilmediği bilinmiyor. Yeniden deneyin.`
+    return
+  }
+  const latest = result.campaign
+  const saved = latest.version.id !== base && same(toEdit(latest.version), request)
+  if (latest.approved) return show(latest, `Kampanya bu sırada onaylanmış, onaylanan versiyon gösteriliyor.${saved ? '' : ' Değişikliğiniz kaydedilmedi.'}`)
+  if (saved) return show(latest, done)
+  if (latest.version.id === base) saveError.value = `${reason} Değişiklik henüz kaydedilmemiş görünüyor, yeniden deneyin.`
+  else if (draft.value) conflict.value = latest
+  else {
+    campaign.value = latest
+    saveError.value = 'Kampanya başka bir yerde değiştirilmiş, son versiyon gösteriliyor. Kanalı yeniden seçin.'
+  }
+}
+
+function keepMine() {
+  const latest = conflict.value!
+  const [mine, theirs] = [draft.value!, savedTexts(latest.version)]
+  const { sms, email } = campaign.value!.version
+  // Bende kapalı olan kanalı düzenlemedim, onun metni son versiyondan gelir.
+  draft.value = {
+    sms: sms.enabled ? mine.sms : theirs.sms,
+    email_subject: email.enabled ? mine.email_subject : theirs.email_subject,
+    email_body: email.enabled ? mine.email_body : theirs.email_body,
+  }
+  campaign.value = latest
+  conflict.value = undefined
+  focusFirstField()
+}
+
+async function toggle(channel: Channel) {
+  const { version } = campaign.value!
+  const open = !version[channel].enabled
+  pending.value = channel
+  await save(toEdit({ ...version, [channel]: { ...version[channel], enabled: open } }), `${names[channel]} ${open ? 'açıldı' : 'kapatıldı'}.`)
+  pending.value = undefined
+  focus(`channel-${channel}`) // kayıt sürerken kapalı kutu odağı kaybeder
+}
+
+const channelNote = computed(() => {
+  const v = campaign.value!.version
+  if (draft.value) return 'Metin düzenlenirken kanal değiştirilemez.'
+  return v.sms.enabled && v.email.enabled ? '' : 'Son açık kanal kapatılamaz, en az biri açık kalmalı.'
+})
+const onlyOpen = (channel: Channel) => {
+  const v = campaign.value!.version
+  return v[channel].enabled && !v[channel === 'sms' ? 'email' : 'sms'].enabled
+}
+
 const audience = computed<Audience | undefined>(() => {
   const c = campaign.value
   if (!c) return props.generated?.audience
@@ -52,17 +179,23 @@ const audience = computed<Audience | undefined>(() => {
   }
 })
 
-// Önizleme varsa seçilen örnek, yoksa (onaylanmış, alıcısız veya henüz yüklenmemiş) şablon görünür.
+// Kimsenin ismi yoksa "first" örneği gelmez; o zaman sonuncusu, yani ismi olmayanların metni görünür.
+function pick(channel: Channel, kind: string) {
+  const examples = preview.value?.examples.filter((e) => e.channel === channel)
+  return examples?.find((e) => e.kind === kind) ?? examples?.at(-1)
+}
+const smsExample = computed(() => pick('sms', smsKind.value))
+const emailExample = computed(() => pick('email', emailKind.value))
+
+// Önizleme varsa seçilen örnek; düzenlenirken yazılan metin; yoksa (kanal kapalı, onaylanmış, alıcısız) şablon görünür.
 const texts = computed<Texts | undefined>(() => {
   if (!campaign.value) return props.generated?.content
-  const { sms, email } = campaign.value.version
-  const pick = (channel: string, kind: string) => preview.value?.examples.find((e) => e.channel === channel && e.kind === kind)
-  const smsExample = pick('sms', smsKind.value)
-  const emailExample = pick('email', emailKind.value)
+  if (draft.value) return draft.value
+  const saved = savedTexts(campaign.value.version)
   return {
-    sms: sms.enabled ? (smsExample?.body ?? sms.body) : '',
-    email_subject: email.enabled ? (emailExample?.subject ?? email.subject) : '',
-    email_body: email.enabled ? (emailExample?.body ?? email.body) : '',
+    sms: smsExample.value?.body ?? saved.sms,
+    email_subject: emailExample.value?.subject ?? saved.email_subject,
+    email_body: emailExample.value?.body ?? saved.email_body,
   }
 })
 
@@ -98,16 +231,16 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
         <p><b>{{ count(campaign.approved.messages) }}</b> mesaj gönderim kuyruğuna yazıldı. Metinler artık değişmez.</p>
       </section>
 
-      <section v-if="preview?.blockers.length" class="notice error">
+      <section v-if="!conflict && preview?.blockers.length" class="notice error">
         <h3>Bu kampanya onaylanamaz</h3>
         <ul>
           <li v-for="blocker in preview.blockers" :key="blocker">{{ blocker }}</li>
         </ul>
         <p v-if="campaign && !preview.current">
-          Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(preview.recipients) }} kişi.
+          Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(preview.recipients) }} kişi. Metni değiştirmeden kaydetmek de kitleyi yeniler.
         </p>
       </section>
-      <section v-if="warnings?.length" class="notice">
+      <section v-if="!conflict && warnings?.length" class="notice">
         <h3>Uyarılar</h3>
         <ul>
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
@@ -115,18 +248,58 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
       </section>
       <p v-if="generated?.rewritten">Metin bir kez yeniden yazıldı: {{ generated.rewritten }}</p>
 
+      <div v-if="campaign && !conflict && (preview || message)" class="work">
+        <fieldset v-if="preview" class="channels" aria-describedby="channel-note">
+          <legend>Kanallar</legend>
+          <label v-for="c in ['sms', 'email'] as const" :key="c">
+            <input
+              :id="`channel-${c}`"
+              type="checkbox"
+              :checked="campaign.version[c].enabled !== (pending === c)"
+              :disabled="saving || !!draft || onlyOpen(c)"
+              @change="toggle(c)"
+            />
+            {{ names[c] }}
+          </label>
+          <p id="channel-note" class="muted hint">{{ channelNote }}</p>
+        </fieldset>
+        <EditForm
+          v-if="preview && draft"
+          v-model="draft"
+          v-model:errors="errors"
+          :limits="preview.limits"
+          :closed="closed!"
+          :busy="saving"
+          @save="save(toEdit(campaign.version, draft), 'Değişiklik kaydedildi.')"
+          @cancel="show(campaign, '')"
+        />
+        <p v-else-if="preview"><button ref="editButton" type="button" class="secondary" :aria-disabled="saving" @click="edit">Düzenle</button></p>
+        <p role="status">{{ message }}</p>
+        <div role="alert">
+          <p v-if="saveError" class="notice error">{{ saveError }}</p>
+        </div>
+      </div>
+
       <p v-if="generated || preview" class="muted">
-        <template v-if="preview">Şu anki hâliyle <b>{{ count(preview.messages) }}</b> mesaj. </template>
-        <template v-if="!campaign?.approved">Henüz hiçbir mesaj gönderilmedi. Düzenleme ve onay şimdilik yalnızca API ile yapılıyor.</template>
+        <template v-if="preview && !conflict">Şu anki hâliyle <b>{{ count(preview.messages) }}</b> mesaj. </template>
+        <template v-if="!campaign?.approved">Henüz hiçbir mesaj gönderilmedi. Onay şimdilik yalnızca API ile yapılıyor.</template>
       </p>
       <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
     </div>
 
-    <section v-if="texts && audience" class="result" aria-label="Alıcının göreceği">
+    <ConflictView
+      v-if="conflict && campaign && draft"
+      :draft="draft"
+      :mine="campaign.version"
+      :latest="conflict.version"
+      @keep="keepMine"
+      @take="show(conflict, 'Son versiyon gösteriliyor.')"
+    />
+    <section v-else-if="texts && audience" class="result" aria-label="Alıcının göreceği">
       <AudienceSummary :audience="audience" />
       <MessageTexts :texts="texts" :closed="closed">
-        <template v-if="campaign && preview?.sms?.recipients" #sms>
-          <ExamplePicker v-model="smsKind" channel="sms" :examples="preview.examples" />
+        <template v-if="campaign && !draft && smsExample && preview?.sms" #sms>
+          <ExamplePicker :model-value="smsExample.kind" @update:model-value="smsKind = $event" channel="sms" :examples="preview.examples" />
           <ul class="facts">
             <li>{{ nameless(preview.sms.fallback, campaign.version.sms.body) }}</li>
             <li :class="{ invalid: preview.sms.over_limit }">En uzun SMS: {{ count(preview.sms.max_length) }} / {{ count(preview.limits.sms.limit) }} karakter</li>
@@ -134,8 +307,8 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
           </ul>
           <p class="muted hint">Parça, uzun SMS'in operatörde bölündüğü birimdir; ş, ğ, ı gibi harfler geçince tek parçaya 160 yerine 70 karakter sığar.</p>
         </template>
-        <template v-if="campaign && preview?.email?.recipients" #email>
-          <ExamplePicker v-model="emailKind" channel="email" :examples="preview.examples" />
+        <template v-if="campaign && !draft && emailExample && preview?.email" #email>
+          <ExamplePicker :model-value="emailExample.kind" @update:model-value="emailKind = $event" channel="email" :examples="preview.examples" />
           <ul class="facts">
             <li>{{ nameless(preview.email.fallback, campaign.version.email.subject + campaign.version.email.body) }}</li>
             <li :class="{ invalid: preview.email.subject.over_limit }">En uzun konu: {{ count(preview.email.subject.max_length) }} / {{ count(preview.limits.email_subject.limit) }} karakter</li>

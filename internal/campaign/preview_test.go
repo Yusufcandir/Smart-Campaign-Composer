@@ -148,11 +148,33 @@ func TestEmptyListsAreNotNull(t *testing.T) {
 	}
 }
 
-func TestPreviewWarnsAboutEveryone(t *testing.T) {
+func TestPreviewReportsEveryone(t *testing.T) {
 	v := version{rule: &segment.Rule{}, smsEnabled: true, sms: "a"}
 	p := at(t, v, []segment.Recipient{person(1, "Ali", "+901", "")})
-	if !p.Everyone || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "bütün kullanıcılar") || !p.Approvable {
+	if !p.Everyone || len(p.Warnings) != 0 || !p.Approvable { // sayfa bunu everyone'dan yazar, uyarı da olsaydı iki kez yazardı
 		t.Errorf("önizleme = %+v", p)
+	}
+}
+
+// İlk örnek isim yerleştirmeyi göstermeli; ismi olmayan veya kullanılamayan alıcı atlanır.
+func TestFirstExampleHasName(t *testing.T) {
+	v := version{smsEnabled: true, sms: "Merhaba {{first_name}}"}
+	nameless := []segment.Recipient{person(1, "", "+901", ""), person(2, " \u200b", "+902", ""), person(3, strings.Repeat("a", 51), "+903", "")}
+	fallback := "Merhaba " + fallbackName
+	for _, tt := range []struct {
+		name, sms  string
+		recipients []segment.Recipient
+		want       []example
+	}{
+		{"ilk üçünün ismi yok", v.sms, append(nameless[:3:3], person(4, "Ali", "+904", ""), person(5, "Ece", "+905", "")),
+			[]example{{"sms", "first", "", "Merhaba Ali"}, {"sms", "longest", "", fallback}, {"sms", "fallback", "", fallback}}},
+		{"kimsenin ismi yok", v.sms, nameless, []example{{"sms", "longest", "", fallback}, {"sms", "fallback", "", fallback}}},
+		{"kimsenin ismi yok, metinde de geçmiyor", "Merhaba", nameless, []example{{"sms", "longest", "", "Merhaba"}}},
+	} {
+		v.sms = tt.sms
+		if got := at(t, v, tt.recipients).Examples; !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: %+v, beklenen %+v", tt.name, got, tt.want)
+		}
 	}
 }
 

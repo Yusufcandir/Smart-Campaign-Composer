@@ -94,7 +94,9 @@ test('engelli kampanya: neden, değişen kitle, bütün kullanıcılar, kapalı 
   expect(warnings.text()).toContain("Brief'teki %30 oranı SMS metninde yok")
   expect(warnings.text()).not.toContain('sınırını aşıyor')
   expect(page.get('.audience strong').text()).toBe('Bütün kullanıcılar seçildi.')
-  expect(page.get('.mail-open').text()).toBe('Bu kanal kapalı, email gönderilmez.')
+  expect(page.text().match(/bütün kullanıcılar seçildi/gi)).toHaveLength(1)
+  expect(page.get('.mail.closed .mail-open').text()).toContain('Merhaba {{first_name}}') // salt okunur durur
+  expect(page.text()).toContain('Bu kanal kapalı, email gönderilmez.')
   expect(page.findAll('h3').map((h) => h.text())).toContain('Email kapalı')
   expect(page.findAll('input[name=email]')).toHaveLength(0)
   expect(page.get('.facts').text()).toContain('Metinde isim geçmiyor.')
@@ -107,9 +109,19 @@ test('kapalı SMS kendi kutusunda yazar', async () => {
     c.preview!.sms = null
     c.preview!.examples = c.preview!.examples.filter((e) => e.channel === 'email')
   }))
-  expect(page.get('.phone-screen').text()).toBe('Bu kanal kapalı, SMS gönderilmez.')
+  expect(page.get('.phone.closed .bubble').text()).toBe('Merhaba {{first_name}}, %30')
+  expect(page.text()).toContain('Bu kanal kapalı, SMS gönderilmez.')
   expect(page.get('.counts').text()).toContain('0 SMS alacak')
   expect(page.get('.mail-open').text()).toContain('Merhaba Ali,')
+})
+
+test('kimsenin ismi yoksa ismi olmayanların metniyle açılır', async () => {
+  const { page } = await open('/campaigns/1', changed((c) => {
+    c.preview!.examples = c.preview!.examples.filter((e) => e.kind !== 'first')
+  }))
+  expect(page.get('.bubble').text()).toBe('Merhaba Değerli Müşterimiz, %30')
+  expect(page.findAll('input[name=sms]')).toHaveLength(2)
+  expect(page.get<HTMLInputElement>('input[name=sms][value=fallback]').element.checked).toBe(true)
 })
 
 test('alıcısı olmayan açık kanalın metni yine görünür', async () => {
@@ -130,6 +142,7 @@ test('onaylanmış kampanya: zaman, mesaj sayısı ve onaylanan metinler', async
   expect(page.get('.counts').text()).toBe('2 kişi')
   expect(left()).not.toContain('Henüz hiçbir mesaj')
   expect(page.find('section.notice').exists()).toBe(false)
+  expect(page.find('.work').exists()).toBe(false) // düzenleme ve kanal kutuları yok
 })
 
 const timeout: Answer = () => Promise.reject(new DOMException('', 'TimeoutError'))

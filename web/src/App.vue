@@ -26,13 +26,21 @@ const path = ref(location.pathname)
 const campaignID = computed(() => /^\/campaigns\/([^/]+)$/.exec(path.value)?.[1])
 const generated = ref<Generated>()
 const form = ref<InstanceType<typeof BriefForm>>()
+const page = ref<InstanceType<typeof CampaignPage>>()
+
+// Kaydedilmemiş değişiklik yoksa sormaz.
+const mayLeave = (reason = '') => !page.value?.dirty || confirm(`${reason}Kaydedilmemiş değişiklik var, bu sayfadan çıkarsanız kaybolur. Çıkılsın mı?`)
 
 async function showPath() {
   path.value = location.pathname
   await nextTick()
   if (!campaignID.value) form.value?.focus()
 }
-addEventListener('popstate', showPath)
+addEventListener('popstate', () => {
+  if (mayLeave()) return showPath()
+  // Adres çoktan değişti, geri konur. shortcut: ileri düğmesinin geçmişi kaybolur, router eklenirse düzelir
+  history.pushState(null, '', path.value)
+})
 
 // Yeni adres geçmişe eklenir, tarayıcının geri düğmesi brief'e döner.
 function go(to: string) {
@@ -42,7 +50,8 @@ function go(to: string) {
 
 function show(result: Generated) {
   generated.value = result
-  go(`/campaigns/${result.content.campaign_id}`)
+  // Üretim sürerken başka bir kampanya düzenleniyor olabilir.
+  if (mayLeave(`Kampanya ${result.content.campaign_id} üretildi. `)) go(`/campaigns/${result.content.campaign_id}`)
 }
 </script>
 
@@ -69,9 +78,10 @@ function show(result: Generated) {
     <CampaignPage
       v-if="campaignID"
       :id="campaignID"
+      ref="page"
       :key="campaignID"
       :generated="String(generated?.content.campaign_id) === campaignID ? generated : undefined"
-      @back="go('/')"
+      @back="mayLeave() && go('/')"
     />
     <!-- v-show: başka adresteyken de brief ve süren üretim korunur. -->
     <BriefForm v-if="config" v-show="!campaignID" ref="form" :examples="config.examples" @generated="show" />
