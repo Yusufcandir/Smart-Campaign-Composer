@@ -58,14 +58,14 @@ function show(result: Generated) {
 <template>
   <header class="top">
     <h1>Smart Campaign Composer</h1>
-  </header>
-  <main>
     <!-- Bölge baştan sayfadadır, içi sonradan dolunca ekran okuyucu duyurur. -->
     <div role="status">
-      <p v-if="config?.model === 'mock'" class="notice">
+      <p v-if="config?.model === 'mock'" class="mode">
         <strong>Deneme modu:</strong> Claude kullanılmıyor. Metinler hazır örnektir, yalnızca hazır brief'lerle üretilir.
       </p>
     </div>
+  </header>
+  <main>
     <div role="alert">
       <div v-if="failed" class="notice error">
         <p>

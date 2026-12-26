@@ -93,7 +93,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
 - Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni seçilir; uzunluklar, SMS parça sayısı, uyarılar ve onay engelleri yazar. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
-- "Düzenle" SMS metnini, email konusunu ve email metnini açar. Telefon ve email kutusu yazarken değişir; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
+- "Düzenle" SMS metnini, email konusunu ve email metnini açar. SMS ve email kutusu yazarken değişir; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
 - Kanal kutusu basınca kaydeder. Son açık kanal kapatılamaz, metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür ve kanal açılınca aynı metinle döner.
 - Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
 - Kaydın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve değişikliğin kaydedilip kaydedilmediğini söyler.

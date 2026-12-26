@@ -109,7 +109,7 @@ test('kapalı SMS kendi kutusunda yazar', async () => {
     c.preview!.sms = null
     c.preview!.examples = c.preview!.examples.filter((e) => e.channel === 'email')
   }))
-  expect(page.get('.phone.closed .bubble').text()).toBe('Merhaba {{first_name}}, %30')
+  expect(page.get('.sms.closed .bubble').text()).toBe('Merhaba {{first_name}}, %30')
   expect(page.text()).toContain('Bu kanal kapalı, SMS gönderilmez.')
   expect(page.get('.counts').text()).toContain('0 SMS alacak')
   expect(page.get('.mail-open').text()).toContain('Merhaba Ali,')

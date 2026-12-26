@@ -75,7 +75,7 @@ async function open(first = normal) {
   }
 }
 
-test('düzenlerken telefon ve email yazılanı gösterir, kayıt son versiyona gider', async () => {
+test('düzenlerken SMS ve email kutusu yazılanı gösterir, kayıt son versiyona gider', async () => {
   const { page, write, click, type, save, sent, focused, status } = await open()
   await click('Düzenle')
   expect(focused()).toBe('sms.body')
@@ -86,7 +86,6 @@ test('düzenlerken telefon ve email yazılanı gösterir, kayıt son versiyona g
   expect(page.text()).toContain('{{first_name}} ekleyin') // hiçbir metinde isim kalmadı
   expect(page.get('.bubble').text()).toBe('Yeni SMS')
   expect(page.get('.mail-open').text()).toBe('Yeni konuYeni gövde')
-  expect(page.get('.mail-snippet').text()).toContain('Yeni konu')
   expect(page.find('.facts').exists()).toBe(false) // sayılar kayıtlı metne aittir
 
   write.mockImplementation(reply(version(2, (v) => (v.sms.body = 'Yeni SMS')), 201))

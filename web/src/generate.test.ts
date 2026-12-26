@@ -73,7 +73,7 @@ test('reset üç taslağı da siler ve sebebini yazar', async () => {
   await submit()
   await send('segment', segment)
   for (const field of ['sms', 'email_subject', 'email_body']) await send('text', { field, text: `taslak-${field}` })
-  expect(page.get('.texts').text().match(/taslak-/g)).toHaveLength(5) // konu ve gövde gelen kutusu satırında da var
+  expect(page.get('.texts').text().match(/taslak-/g)).toHaveLength(3)
   await send('reset', { reason: 'LLM şu an yoğun, 2 saniye sonra yeniden denenecek.', problem: 'LLM yoğundu.' })
   expect(page.get('.texts').text()).not.toContain('taslak-')
   expect(stage()).toBe('LLM şu an yoğun, 2 saniye sonra yeniden denenecek.')
@@ -88,6 +88,22 @@ test('reset üç taslağı da siler ve sebebini yazar', async () => {
   expect(page.text()).toContain('Metin uyarısı')
   expect(page.text()).toContain('Kitle seçiminde kullanılmadı: "yarın".')
   expect(page.text()).toContain('1.234 kişi')
+})
+
+test('boş sayfada yalnızca brief ve örnekler vardır, üretimde örneklerin yerini sonuç alır', async () => {
+  const { page, send, drop, write, submit } = await open()
+  const shown = (selector: string) => page.get(selector).isVisible()
+  expect(page.get('label[for=brief]').text()).toBe('Kime, ne göndermek istiyorsunuz?')
+  expect([shown('.examples'), shown('.audience'), shown('.texts')]).toEqual([true, false, false])
+  expect(shown('.stage [role=status]')).toBe(true) // gizli olsaydı ilk aşama okunmazdı
+  await write('Duyur')
+  await submit()
+  expect([shown('.examples'), shown('.audience'), shown('.texts')]).toEqual([false, true, true])
+  // İsim notu baştan durur: metinle birlikte gelseydi kutuları iterdi.
+  expect(page.get('.texts').text()).toContain('{{first_name}} yerine alıcının adı yazılır')
+  await send('segment', segment)
+  await drop()
+  expect([shown('.examples'), shown('.audience'), shown('.texts')]).toEqual([true, true, false])
 })
 
 test('bağlantı koparsa hata görünür, taslak silinir, brief kalır ve yeniden denenir', async () => {

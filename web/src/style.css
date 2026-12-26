@@ -1,41 +1,53 @@
 /* Renk, yazı boyutu ve boşluklar yalnızca burada tanımlanır. */
 :root {
-  --color-page: #edf1f0;
+  --color-page: #f8fafc;
   --color-surface: #ffffff;
-  --color-text: #17211f;
-  --color-muted: #53615e;
-  --color-border: #cfd8d5;
-  --color-field: #7d8b87;
-  --color-accent: #0b5c63;
-  --color-on-accent: #ffffff;
-  --color-phone: #17211f;
-  --color-on-phone: #ffffff;
-  --color-bubble: #d5ebe4;
-  --color-warning: #fff4d6;
-  --color-warning-border: #b7791f;
-  --color-warning-text: #5c3d00;
-  --color-error: #fdeaea;
-  --color-error-border: #c53030;
-  --color-error-text: #7a1c1c;
+  --color-text: #0f172a;
+  --color-secondary: #475569;
+  --color-help: #64748b; /* --color-action-soft üstüne konmaz, kontrastı 4,26'dır */
+  --color-border: #e2e8f0;
+  --color-field: #64748b;
+  --color-off: #e2e8f0; /* basılamayan düğme */
+  --color-bubble: #e2e8f0;
 
-  --text-small: 0.875rem;
-  --text-body: 1rem;
-  --text-heading: 1.125rem;
+  /* Yalnızca ana işlem, bağlantı, seçili öğe ve odak. */
+  --color-action: #4f46e5;
+  --color-action-hover: #4338ca;
+  --color-action-soft: #eef2ff;
+  --color-on-action: #ffffff;
+
+  /* -text olmayan tonlar yalnızca kenarlıktır; başarı ve uyarı küçük yazıda okunmaz (3,3 ve 3,2). */
+  --color-success: #16a34a;
+  --color-success-text: #15803d;
+  --color-warning: #d97706;
+  --color-warning-text: #b45309;
+  --color-error: #dc2626;
+  --color-error-text: #b91c1c;
+
+  --text-small: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-heading: 1rem;
   --text-title: 1.25rem;
+  --text-hero: 1.75rem;
 
   --space-xs: 0.25rem;
   --space-s: 0.5rem;
   --space-m: 1rem;
   --space-l: 1.5rem;
-  --space-xl: 2.5rem;
+  --space-xl: 2rem;
 
   --radius: 0.375rem;
+  --radius-card: 0.5rem;
   --width: 74rem;
-  --message-height: 21rem;
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Üretimde sayfa uzayıp kaydırma çubuğu çıkınca içerik yana kaymaz. */
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -56,7 +68,8 @@ p {
 }
 
 h2 {
-  font-size: var(--text-heading);
+  font-size: var(--text-title);
+  line-height: 1.3;
 }
 
 h3,
@@ -65,46 +78,59 @@ h4 {
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--color-action);
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .top {
-  padding: var(--space-m);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-l);
+  padding: var(--space-s) max(var(--space-m), (100% - var(--width)) / 2);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 
-h1,
 main {
+  box-sizing: content-box; /* yan boşluk genişliğe eklenir, üst çubukla aynı hizada başlar */
   max-width: var(--width);
   margin-inline: auto;
+  padding: var(--space-l) var(--space-m) var(--space-xl);
 }
 
 h1 {
-  font-size: var(--text-title);
+  font-size: var(--text-body);
 }
 
-main {
-  box-sizing: content-box; /* yan boşluk genişliğe eklenir, başlıkla aynı hizada başlar */
-  padding: var(--space-l) var(--space-m) var(--space-xl);
+.mode {
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+}
+
+.mode strong {
+  margin-right: var(--space-xs);
+  padding: 0.125rem var(--space-s);
+  color: var(--color-warning-text);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius);
 }
 
 .notice {
   padding: var(--space-s) var(--space-m);
-  background: var(--color-warning);
+  background: var(--color-surface);
   color: var(--color-warning-text);
-  border-left: 4px solid var(--color-warning-border);
-  border-radius: var(--radius);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-card);
 }
 
 .error {
-  background: var(--color-error);
   color: var(--color-error-text);
-  border-color: var(--color-error-border);
+  border-color: var(--color-error);
 }
 
 .notice button {
@@ -113,21 +139,28 @@ main {
 
 button {
   padding: var(--space-s) var(--space-m);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-action);
+  color: var(--color-on-action);
   border: 0;
   border-radius: var(--radius);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
+button:hover {
+  background: var(--color-action-hover);
+}
+
 button[aria-disabled='true'] {
-  opacity: 0.65;
-  cursor: progress;
+  background: var(--color-off);
+  color: var(--color-secondary);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-accent);
+  outline: 2px solid var(--color-action);
   outline-offset: 2px;
 }
 
@@ -168,7 +201,11 @@ ul {
 
 .approved {
   padding-left: var(--space-m);
-  border-left: 4px solid var(--color-accent);
+  border-left: 2px solid var(--color-success);
+}
+
+.approved h3 {
+  color: var(--color-success-text);
 }
 
 .work > :not(:first-child, :empty) {
@@ -195,9 +232,13 @@ ul {
 }
 
 .secondary {
-  background: none;
-  color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-field);
+}
+
+.secondary:hover {
+  background: var(--color-page);
 }
 
 .approve {
@@ -225,15 +266,14 @@ ul {
 }
 
 .channels input {
-  accent-color: var(--color-accent);
+  accent-color: var(--color-action);
 }
 
 /* Kapalı kanalın metni durur ama gönderilmez; soluk görünür. */
 .closed .bubble,
-.closed .mail-open,
-.closed .mail-snippet {
+.closed .mail-open {
   background: none;
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .closed + p {
@@ -262,7 +302,7 @@ ul {
 
 .side h4 {
   margin-top: var(--space-s);
-  color: var(--color-muted);
+  color: var(--color-secondary);
   font-size: var(--text-small);
 }
 
@@ -281,12 +321,12 @@ ul {
 
 .picker legend {
   padding: 0;
-  color: var(--color-muted);
+  color: var(--color-secondary);
   font-size: var(--text-small);
 }
 
 .picker input {
-  accent-color: var(--color-accent);
+  accent-color: var(--color-action);
 }
 
 .facts {
@@ -301,7 +341,7 @@ form {
 textarea,
 .edit input {
   width: 100%;
-  padding: var(--space-m);
+  padding: var(--space-s) var(--space-m);
   background: var(--color-surface);
   color: inherit;
   border: 1px solid var(--color-field);
@@ -316,7 +356,7 @@ textarea {
 
 textarea[aria-invalid='true'],
 .edit input[aria-invalid='true'] {
-  border-color: var(--color-error-border);
+  border-color: var(--color-error);
 }
 
 textarea:read-only,
@@ -328,49 +368,106 @@ textarea:read-only,
   color: var(--color-error-text);
 }
 
+/* Başlangıç ekranı: tek sütun, ortada. Boşlukları öğeler verir, boş duyuru alanı yer kaplamaz. */
+.start {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding-top: var(--space-l);
+}
+
+.start h2 {
+  margin-bottom: var(--space-s);
+  font-size: var(--text-hero);
+}
+
+/* Yazı alanı, sayaç ve düğme tek karttır; alanın kenarlığı kartınkidir. */
+.composer {
+  padding: var(--space-m);
+  background: var(--color-surface);
+  border: 1px solid var(--color-field);
+  border-radius: var(--radius-card);
+}
+
+.composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+.composer:has([aria-invalid='true']) {
+  border-color: var(--color-error);
+}
+
+.composer:has(textarea:read-only) {
+  background: var(--color-page);
+}
+
+.composer textarea {
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
 .send {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-top: var(--space-s);
+}
+
+.examples {
+  margin-top: var(--space-xl);
+}
+
+.examples ul {
+  margin-top: var(--space-s);
+  padding: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  list-style: none;
+}
+
+.examples li + li {
+  border-top: 1px solid var(--color-border);
 }
 
 .examples button {
   display: block;
   width: 100%;
-  padding: var(--space-s) 0;
+  padding: 0.75rem var(--space-m);
   background: none;
-  color: var(--color-accent);
-  border-bottom: 1px solid var(--color-border);
-  border-radius: 0;
+  color: var(--color-text);
+  border-radius: var(--radius-card);
+  font-weight: 400;
   text-align: left;
 }
 
 .examples button:hover {
-  text-decoration: underline;
+  background: var(--color-action-soft);
+  color: var(--color-action-hover);
 }
 
-.unsupported {
-  padding-left: var(--space-m);
-  border-left: 4px solid var(--color-warning-border);
+/* Yeniden denemenin sebebi iki satır tutabilir. */
+.stage [role='status']:not(:empty) {
+  min-height: 3em;
 }
 
-.unsupported button {
-  border-bottom: 0;
+.stage p:not(:empty),
+.start .audience,
+.start .texts {
+  margin-top: var(--space-l);
 }
 
 .brief {
   padding-left: var(--space-m);
-  border-left: 4px solid var(--color-border);
+  border-left: 2px solid var(--color-border);
   white-space: pre-wrap;
 }
 
-/* Yer baştan ayrılır; durum ve kitle değişince aşağıdaki mesajlar yerinden oynamaz. */
-.stage {
-  min-height: 3rem;
-}
-
+/* Yer baştan ayrılır; kitle gelince aşağıdaki mesajlar yerinden oynamaz. */
 .audience {
-  min-height: 6rem;
+  min-height: 5.5rem;
 }
 
 .counts {
@@ -381,6 +478,7 @@ textarea:read-only,
 
 .texts {
   display: grid;
+  align-items: start;
   gap: var(--space-l);
 }
 
@@ -389,101 +487,54 @@ textarea:read-only,
 }
 
 .hint {
+  color: var(--color-help);
   font-size: var(--text-small);
 }
 
-.phone {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 17rem;
-  height: var(--message-height);
-  padding: var(--space-s);
-  background: var(--color-phone);
-  border-radius: 1.75rem;
-}
-
-.phone-top {
-  padding: var(--space-xs) var(--space-s) var(--space-s);
-  color: var(--color-on-phone);
-  text-align: center;
-  font-size: var(--text-small);
-}
-
-.phone-screen {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-m) var(--space-s);
+/* Kutu metnin boyu kadardır. */
+.message {
   background: var(--color-surface);
-  border-radius: 0.5rem 0.5rem 1.25rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.from {
+  padding: var(--space-s) var(--space-m);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+}
+
+.sms-open,
+.mail-open {
+  padding: var(--space-m);
 }
 
 .bubble {
   max-width: 92%;
   padding: var(--space-s) 0.75rem;
   background: var(--color-bubble);
-  border-radius: 1rem 1rem 1rem 0.25rem;
+  border-radius: 0.75rem 0.75rem 0.75rem 0.1875rem;
   white-space: pre-wrap;
 }
 
-.mail {
-  display: flex;
-  flex-direction: column;
-  height: var(--message-height);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.mail-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem var(--space-m);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  border-radius: 50%;
-}
-
-.mail-line {
-  display: grid;
-  min-width: 0;
-}
-
-.mail-snippet {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mail-open {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-m);
-}
-
 .mail-open h4 {
-  margin-bottom: var(--space-m);
-  font-size: var(--text-title);
+  margin-bottom: var(--space-s);
+  font-size: var(--text-heading);
 }
 
 .mail-open p {
   white-space: pre-wrap;
 }
 
-.phone-screen:focus-visible,
-.mail-open:focus-visible {
-  outline-offset: -3px;
+/* Metin akarken kutular uzar. Sınırdaki SMS'e yer baştan ayrılır, isim notu üste alınır;
+   altta yalnızca email kalır ve hiçbir öğe yer değiştirmez. */
+.streaming .sms-open {
+  min-height: 11rem;
+}
+
+.streaming .hint {
+  order: -1;
 }
 
 @media (min-width: 48rem) {
@@ -492,7 +543,7 @@ textarea:read-only,
   }
 
   .texts {
-    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-columns: 18rem minmax(0, 1fr);
   }
 
   .hint {
@@ -508,11 +559,17 @@ textarea:read-only,
 
 /* Dar ekranda aynı cümle daha çok satır tutar. */
 @media (max-width: 47.99rem) {
-  .stage {
-    min-height: 4.5rem;
+  :root {
+    --text-hero: 1.5rem;
+  }
+
+  /* iPhone, yazısı 16 pikselden küçük alana dokununca sayfayı büyütür. */
+  textarea,
+  .edit input {
+    font-size: 1rem;
   }
 
   .audience {
-    min-height: 7.5rem;
+    min-height: 8rem;
   }
 }

@@ -841,12 +841,14 @@ Sayfa 5 saniye bekler, sonra modelin bilinmediğini söyler ve yeniden denemeyi 
 
 ### Görünüş
 
-Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği mesajdır. Bu yüzden ekranda yalnızca telefon ve gelen kutusu öne çıkar, kalan her şey sade tutulur.
+Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği mesajdır. Bu yüzden zemin nötrdür, renk yalnızca işlemde ve durumda kullanılır, süs yoktur.
 
-- **Renk:** Açık gri-yeşil zemin, işlemler için tek renk (petrol). Sarı yalnızca uyarı, kırmızı yalnızca hatadır.
+- **Renk:** Açık gri zemin, beyaz kart. Indigo yalnızca ana işlem, bağlantı, seçili öğe ve odaktır; yeşil başarı, turuncu uyarı, kırmızı hatadır. Yeşil ve turuncunun kenarlık tonu beyaz üstünde 3,3 ve 3,2 kontrast verdiği için yazıda koyu tonları kullanılır. Ekrandaki yazıların en düşük kontrastı 4,55'tir (sınır 4,5). Koyu tema yoktur.
 - **Yazı:** Bilgisayarın kendi arayüz yazı tipi. Dışarıdan yazı tipi yüklenmez.
-- **Yerleşim:** Solda brief, sağda sonuç; dar ekranda alt alta. Dar ekranda üretim başlayınca sayfa sonuca kayar.
-- **Zıplama:** Telefon ve email sabit yüksekliktedir, uzun metin kendi içinde kayar. Durum ve kitle alanının yeri baştan ayrılır. **Bedel:** Kısa metinde altta boşluk kalır; yeniden denemenin sebebi ayrılan yerden uzunsa kutular bir kez kayar.
+- **Brief ekranı:** Ortada tek sütun; yazı alanı, sayaç ve düğme tek karttır. Üretimden önce boş önizleme gösterilmez. Üretim başlayınca hazır brief'lerin yerini sonuç alır, hata olursa geri gelirler. Dar ekranda sayfa sonuca kayar. **Bedel:** Üretim sürerken hazır brief'ler görünmez; o sırada zaten seçilemezler.
+- **Kampanya ekranı:** Solda işlemler, sağda önizleme; dar ekranda alt alta.
+- **Mesaj kutuları** metnin boyu kadardır. Telefon çerçevesi ve gelen kutusu satırı yoktur; satır, altındaki konu ve metni tekrarlıyordu. **Bedel:** Uzun bir email sayfayı uzatır, konunun gelen kutusunda nereden kesileceği görünmez.
+- **Zıplama:** Metin akarken hiçbir öğe yer değiştirmez. Durum, kitle, sınırdaki (160 karakter) SMS ve kaydırma çubuğu için yer baştan ayrılır, isim notu kutuların üstündedir; akan email'in altında bir şey yoktur. **Bedel:** Üretim sürerken kısa SMS'in altında boşluk kalır. Sebep, kitle uyarısı veya SMS ayrılan yerden uzunsa kutular bir kez kayar.
 
 ### Üretimin izlenmesi
 
@@ -868,7 +870,7 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Tek kaynak API'dir.** Üretimden sonra da, yenilenince de, link açılınca da sayfa `GET /api/campaigns/{id}` cevabını gösterir. Üretimin son metni yalnızca bu cevap gelene kadar ve cevap alınamazsa ekrandadır.
 
-**Üç örnek tek kutuda.** İsmi olan ilk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı telefon ve email kutusunda gösterilir. **Neden:** Üç SMS'i bir telefonda alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
+**Üç örnek tek kutuda.** İsmi olan ilk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı SMS ve email kutusunda gösterilir. **Neden:** Üç SMS'i alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
 
 **Alternatif:** Üç kutuyu birlikte göstermek. Hepsi bir bakışta görünürdü, ama dar ekranda altı kutu alt alta gelirdi.
 
@@ -908,7 +910,7 @@ Tarayıcıya giden tek paket Vue'dur. Router, durum yönetimi, CSS ve SSE kütü
 
 ### Metin düzenleme
 
-**Yazılan metin hemen görünür.** Telefon ve email kutusu düzenlenirken şablonu gösterir, isim yerleştirilmez. **Neden:** İsim yerleştirme kuralları sunucudadır; tarayıcıda ikinci kez yazılsaydı gidecek metinden farklı bir şey gösterebilirdi. Kayıttan sonra gerçek örnekler döner.
+**Yazılan metin hemen görünür.** SMS ve email kutusu düzenlenirken şablonu gösterir, isim yerleştirilmez. **Neden:** İsim yerleştirme kuralları sunucudadır; tarayıcıda ikinci kez yazılsaydı gidecek metinden farklı bir şey gösterebilirdi. Kayıttan sonra gerçek örnekler döner.
 
 **Sınır aşımı** yazarken söylenir ama kaydı engellemez (karar 9). Ekran okuyucu sayacı her tuşta değil, yalnızca sınır geçildiğinde okur.
 

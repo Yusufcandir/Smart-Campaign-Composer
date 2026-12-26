@@ -95,50 +95,54 @@ const count = (n: number) => n.toLocaleString('tr-TR')
 </script>
 
 <template>
-  <div class="columns">
-    <div>
-      <form novalidate @submit.prevent="submit">
-        <h2><label for="brief">Brief</label></h2>
-        <p id="brief-help" class="muted">Kime, ne göndermek istediğinizi yazın.</p>
+  <div class="start">
+    <form novalidate @submit.prevent="submit">
+      <h2><label for="brief">Kime, ne göndermek istiyorsunuz?</label></h2>
+      <div class="composer">
         <textarea
           id="brief"
           ref="input"
           v-model="brief"
-          rows="7"
+          rows="5"
           :readonly="busy"
           :aria-invalid="invalid !== ''"
-          aria-describedby="brief-help brief-count brief-invalid"
+          aria-describedby="brief-count brief-invalid"
         ></textarea>
         <p id="brief-invalid" class="invalid" role="alert">{{ invalid }}</p>
         <div class="send">
-          <span id="brief-count" :class="{ invalid: length > maxBrief }">{{ count(length) }} / {{ count(maxBrief) }}</span>
+          <span id="brief-count" class="hint" :class="{ invalid: length > maxBrief }">{{ count(length) }} / {{ count(maxBrief) }}</span>
           <!-- disabled olsaydı klavye odağı kaybolurdu; ikinci basışı submit durdurur. -->
           <button ref="button" type="submit" :aria-disabled="busy">{{ busy ? 'Üretiliyor…' : 'Kampanya üret' }}</button>
         </div>
-      </form>
-      <section v-if="supported.length" class="examples">
-        <h3>Hazır brief'ler</h3>
-        <button v-for="e in supported" :key="e.brief" type="button" :aria-disabled="busy" @click="pick(e.brief)">{{ e.brief }}</button>
-      </section>
-      <section v-if="unsupported.length" class="examples unsupported">
-        <h3>Desteklenmeyen istek örneği</h3>
-        <p class="muted">Bilerek hata verir. Seçilemeyen bir kitle istendiğinde ne olduğunu gösterir.</p>
-        <button v-for="e in unsupported" :key="e.brief" type="button" :aria-disabled="busy" @click="pick(e.brief)">{{ e.brief }}</button>
-      </section>
-    </div>
+      </div>
+    </form>
 
-    <section ref="result" class="result" aria-labelledby="result-title">
-      <h2 id="result-title">Alıcının göreceği</h2>
-      <!-- Yalnızca aşamalar okunur. Akan metin bu bölgenin dışındadır, yoksa harf harf okunurdu. -->
+    <section ref="result" class="result" aria-label="Alıcının göreceği">
+      <!-- Yalnızca aşamalar okunur. Akan metin bu bölgenin dışındadır, yoksa harf harf okunurdu.
+           Bölge baştan sayfadadır, gizlenseydi ilk aşama okunmazdı. -->
       <div class="stage">
         <p role="status">{{ stage }}</p>
         <div role="alert">
           <p v-if="failure" class="notice error">{{ failure }}</p>
         </div>
-        <p v-if="!stage && !failure" class="muted">Brief yazıp "Kampanya üret" düğmesine basın.</p>
       </div>
-      <AudienceSummary :audience="audience" />
-      <MessageTexts :texts="texts" />
+      <AudienceSummary v-show="busy || audience" :audience="audience" />
+      <MessageTexts v-show="busy" :texts="texts" :streaming="busy" />
+    </section>
+
+    <!-- Üretimde yerini sonuç alır. -->
+    <section v-if="supported.length" v-show="!busy" class="examples">
+      <h3>Hazır brief'ler</h3>
+      <ul>
+        <li v-for="e in supported" :key="e.brief"><button type="button" :aria-disabled="busy" @click="pick(e.brief)">{{ e.brief }}</button></li>
+      </ul>
+    </section>
+    <section v-if="unsupported.length" v-show="!busy" class="examples">
+      <h3>Desteklenmeyen istek örneği</h3>
+      <p class="muted">Bilerek hata verir. Seçilemeyen bir kitle istendiğinde ne olduğunu gösterir.</p>
+      <ul>
+        <li v-for="e in unsupported" :key="e.brief"><button type="button" :aria-disabled="busy" @click="pick(e.brief)">{{ e.brief }}</button></li>
+      </ul>
     </section>
   </div>
 </template>
