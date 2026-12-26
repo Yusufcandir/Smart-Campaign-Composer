@@ -15,7 +15,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `cmd/api`, `cmd/worker`, `cmd/provider`: her servisin giriş noktası
 - `cmd/api/page.go`: derlenmiş arayüzü verir; adresler, saklama süreleri ve Content-Security-Policy
 - `cmd/setup`: şemayı ve seed'i kurup çıkar
-- `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri ve olay akışının okunması, `src/BriefForm.vue` brief ve üretim, `src/CampaignPage.vue` kampanyanın önizlemesi, kayıt ve kanal kutuları, `src/EditForm.vue` metin alanları ve sayaç, `src/ConflictView.vue` çakışma ekranı, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
+- `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri ve olay akışının okunması, `src/BriefForm.vue` brief ve üretim, `src/CampaignPage.vue` kampanyanın önizlemesi, kayıt, kanal kutuları ve onay, `src/EditForm.vue` metin alanları ve sayaç, `src/ConflictView.vue` çakışma ekranı, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
 - `web/src/testdata`: gerçek API cevapları. Go testleri güncel olduklarını denetler, sayfanın testleri onları okur
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde

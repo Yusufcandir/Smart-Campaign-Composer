@@ -309,7 +309,7 @@ test('çakışmada iki metin yan yana görünür, benim metnimle devam edilir', 
   expect(mine).not.toContain('(kapalı)')
   expect(p.page.get('.conflict .notice').text()).toContain('Son versiyonda email kapatılmış')
   expect(p.focused()).toBe('conflict-title')
-  expect(p.page.text()).not.toContain('Şu anki hâliyle') // sayı ve uyarılar eski versiyonundu
+  expect(p.page.text()).not.toMatch(/\d mesajı gönder/) // sayı ve uyarılar eski versiyonundu
   expect(p.page.text()).not.toContain('Uyarılar')
   await p.page.get('a[href="/"]').trigger('click')
   expect(ask).toHaveBeenCalledTimes(1) // metin hâlâ kaydedilmedi
@@ -359,7 +359,7 @@ test('bu sırada onaylandıysa onaylanan versiyon gösterilir', async () => {
   expect(p.page.get('.bubble').text()).toBe('Merhaba {{first_name}}, %30')
   expect(p.page.find('form.edit').exists()).toBe(false)
   expect(p.page.find('.channels').exists()).toBe(false)
-  expect(p.focused()).toBe('Kampanya 1')
+  expect(p.focused()).toBe('approved')
 })
 
 test('kutu hemen kaydeder, kapalı kanal aynı metinle açılır', async () => {

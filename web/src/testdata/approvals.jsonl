@@ -1,0 +1,5 @@
+{"code":"stale_version","message":"Bu, kampanyanın son versiyonu değil. Son versiyonun önizlemesini açıp onu onaylayın."}
+{"code":"audience_changed","message":"Kitle önizlemeden sonra değişti, bugün 4 kişi. Önizlemeyi yenileyip yeniden onaylayın.","recipients":4}
+{"code":"not_approvable","message":"Kampanya bu hâliyle onaylanamaz.","blockers":["SMS metni 4 kişide 160 karakter sınırını aşıyor, en uzunu 161 karakter. Onaydan önce kısaltılmalı."]}
+{"campaign_id":4,"version_id":10,"approved_at":"2026-12-25T12:08:22.797241Z","messages":7}
+{"code":"already_approved","message":"Kampanya başka bir versiyonla onaylanmış."}

@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, tip kontrolü ve testlerdir. Onay ekranı henüz yazılmadı; onunla ilgili başlıklar onaylanmış kararlardır.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, tip kontrolü ve testlerdir.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -944,6 +944,31 @@ Mesaj sayısı düğmenin üstünde yazar, gönderimin geri alınamayacağı yan
 **Alternatif:** Onay penceresi. Yanlış basışı azaltırdı, ama her onaya bir adım eklerdi ve düğmede yazandan yeni bir şey söylemezdi.
 
 **Bedel:** Yanlış basış geri alınamaz.
+
+### Onay düğmesi ne zaman kapalıdır
+
+Onay engeli varken, metin düzenlenirken, kanal veya kitle kaydedilirken ve çakışma ekranında onay verilemez. Düğme görünür kalır, nedeni altında yazar ve sayı göstermez, çünkü o sayıda mesaj gitmeyecektir. Klavyeyle ulaşılabilir, ekran okuyucu nedeni okur. Onay sürerken düzenleme ve kanal kutuları kapalıdır.
+
+**Alternatif:** Düğmeyi gizlemek. Pazarlamacı neden onaylayamadığını anlamazdı.
+
+### Onayın sonucu
+
+Sayfa hiçbir durumda onayı kendiliğinden yeniden göndermez; pazarlamacı neyi onayladığını görmüş olmalıdır.
+
+| Cevap | Görünen |
+|---|---|
+| Onaylandı | Onay zamanı ve kuyruğa yazılan mesaj sayısı, önce cevaptan. Sonra kampanya yeniden okunur; okunamazsa bilgiler ekranda kalır ve okunamadığı yazar |
+| `stale_version` | Son versiyonun önizlemesi. Odak düğmeden başlığa geçer; düğmede kalsaydı ikinci Enter görülmemiş versiyonu onaylardı |
+| `audience_changed` | Kaydedildiği andaki ve bugünkü kişi sayısı, "Kitleyi yenile" düğmesi. Düğme aynı metni yeni versiyon olarak kaydeder (karar 9); yeni önizleme gelene kadar onay kapalıdır |
+| `not_approvable` | Sunucunun bildirdiği engeller |
+| `already_approved` | Onaylanan versiyon |
+| 10 saniye cevap yok | Kampanya yeniden okunur: onaylanmışsa sonuç, onaylanmamışsa yeniden deneme, okunamazsa sonucun bilinmediği |
+
+Sonuç bilinmiyorken yeniden basmak güvenlidir: sunucu aynı versiyonun ikinci onayında ilk cevabı döner, mesajları yeniden yazmaz (karar 9).
+
+**Alternatif:** Kitle değişince önizlemeyi kendiliğinden yenilemek. Bir basış eksik olurdu, ama değişiklik gözden kaçabilirdi.
+
+**Bedel:** Kitlesi değişen kampanya için iki basış daha gerekir.
 
 ### Kayıtta `stale_version`
 

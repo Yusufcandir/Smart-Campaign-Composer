@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor, metni ve kanalları orada değiştiriliyor.** Onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor, metni ve kanalları orada değiştirilip onaylanıyor.** Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -97,6 +97,9 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - Kanal kutusu basınca kaydeder. Son açık kanal kapatılamaz, metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür ve kanal açılınca aynı metinle döner.
 - Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
 - Kaydın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve değişikliğin kaydedilip kaydedilmediğini söyler.
+- Onay düğmesi gidecek mesaj sayısını yazar ve ekrandaki versiyonu onaylar; ayrıca soru sorulmaz. Onay engeli varken, metin düzenlenirken, değişiklik kaydedilirken ve çakışma ekranında kapalıdır, nedeni altında yazar. Onaydan sonra onay zamanı ve kuyruğa yazılan mesaj sayısı görünür.
+- Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.
+- Onayın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve sonucu yazar.
 - Metin üretilirken yeniden yazıldıysa sonuçta sebebi kalır. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
 - Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.

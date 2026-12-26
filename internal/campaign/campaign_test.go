@@ -152,6 +152,27 @@ func TestPageReadsRealCampaign(t *testing.T) {
 	approveVersion(pool, id, version)
 	edit(newSMS, newEmail)
 	matches("edits.jsonl", answers.String())
+
+	// Onay cevapları, sayfanın ayırdığı sırayla: eski versiyon, değişen kitle, engel, başarı, başka versiyon.
+	id, version = create(t, pool, d)
+	answers.Reset()
+	save := func(sms string) {
+		version = decode[campaignResponse](t, post(pool, id, request(version, sms, newEmail)), 201).Version.ID
+	}
+	approve := func(version int64) {
+		answers.WriteString(regexp.MustCompile(`"approved_at":"[^"]*"`).ReplaceAllString(approveVersion(pool, id, version).Body.String(),
+			`"approved_at":"2026-12-25T12:08:22.797241Z"`))
+	}
+	save(newSMS)
+	approve(version - 1)
+	exec(t, pool, `UPDATE users SET city = 'İstanbul' WHERE id = 4`)
+	approve(version)
+	save(`{"body": "` + strings.Repeat("ş", 161) + `"}`)
+	approve(version)
+	save(newSMS)
+	approve(version)
+	approve(version - 1)
+	matches("approvals.jsonl", answers.String())
 }
 
 // Kural da saklanır; yanlış okunsaydı önizleme başka bir kitleyi sayardı.

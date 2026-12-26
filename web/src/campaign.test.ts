@@ -134,13 +134,12 @@ test('alıcısı olmayan açık kanalın metni yine görünür', async () => {
 })
 
 test('onaylanmış kampanya: zaman, mesaj sayısı ve onaylanan metinler', async () => {
-  const { page, left } = await open('/campaigns/1', ok(approved))
+  const { page } = await open('/campaigns/1', ok(approved))
   expect(page.get('.approved').text()).toContain('25 Aralık 2026')
   expect(page.get('.approved').text()).toContain('3 mesaj')
   expect(page.get('.bubble').text()).toBe('Merhaba {{first_name}}, %30')
   expect(page.get('.mail-open').text()).toContain('%30 indirim')
   expect(page.get('.counts').text()).toBe('2 kişi')
-  expect(left()).not.toContain('Henüz hiçbir mesaj')
   expect(page.find('section.notice').exists()).toBe(false)
   expect(page.find('.work').exists()).toBe(false) // düzenleme ve kanal kutuları yok
 })

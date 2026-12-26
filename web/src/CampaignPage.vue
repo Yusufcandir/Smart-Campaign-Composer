@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { getCampaign, saveVersion, type Audience, type Campaign, type Edit, type Texts } from './api'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { approveVersion, getCampaign, saveVersion, type Audience, type Campaign, type Edit, type Texts } from './api'
 import AudienceSummary from './AudienceSummary.vue'
 import type { Generated } from './BriefForm.vue'
 import ConflictView from './ConflictView.vue'
@@ -52,6 +52,10 @@ const saveError = ref('')
 const errors = ref<Record<string, string>>({})
 const message = ref('')
 const editButton = ref<HTMLButtonElement>()
+const approving = ref(false)
+// refusal sunucunun onayı reddetme nedenidir; recipients yalnızca kitle değiştiyse vardır.
+const refusal = ref<{ blockers: string[]; recipients?: number }>()
+watch(campaign, () => (refusal.value = undefined), { flush: 'sync' }) // yeni okunan kampanya kendi engellerini taşır
 
 const savedTexts = (v: Version): Texts => ({ sms: v.sms.body, email_subject: v.email.subject, email_body: v.email.body })
 const toEdit = (v: Version, t = savedTexts(v)): Edit => ({
@@ -79,7 +83,7 @@ async function focus(id: string) {
 const focusFirstField = () => focus(campaign.value!.version.sms.enabled ? 'sms.body' : 'email.subject')
 
 function edit() {
-  if (saving.value) return
+  if (saving.value || approving.value) return
   draft.value = savedTexts(campaign.value!.version)
   message.value = saveError.value = ''
   focusFirstField()
@@ -92,18 +96,18 @@ async function show(c: Campaign, text: string) {
   message.value = text
   await nextTick()
   if (editButton.value) editButton.value.focus()
-  else title.value?.focus() // onaylanmış kampanyada düğme yoktur
+  else document.getElementById('approved')?.focus() // onaylanmış kampanyada düğme yoktur
 }
 
 // save başarısızsa nedeni yazar. Cevap gelmediyse kayıt yapılmış olabilir, son hâl sunucudan okunur.
 async function save(request: Edit, done: string) {
-  if (saving.value) return
+  if (saving.value || approving.value) return
   saving.value = true
   saveError.value = message.value = ''
   errors.value = {}
   const base = campaign.value!.version.id
   const result = await saveVersion(props.id, base, request)
-  if ('campaign' in result) await show(result.campaign, done)
+  if (!('code' in result)) await show(result, done)
   else if (['unknown', 'stale_version', 'already_approved'].includes(result.code)) await reconcile(request, base, result.message, done)
   else {
     saveError.value = result.message
@@ -128,7 +132,7 @@ async function reconcile(request: Edit, base: number, reason: string, done: stri
   else if (draft.value) conflict.value = latest
   else {
     campaign.value = latest
-    saveError.value = 'Kampanya başka bir yerde değiştirilmiş, son versiyon gösteriliyor. Kanalı yeniden seçin.'
+    saveError.value = 'Kampanya başka bir yerde değiştirilmiş, son versiyon gösteriliyor.' + (pending.value ? ' Kanalı yeniden seçin.' : '')
   }
 }
 
@@ -164,6 +168,61 @@ const channelNote = computed(() => {
 const onlyOpen = (channel: Channel) => {
   const v = campaign.value!.version
   return v[channel].enabled && !v[channel === 'sms' ? 'email' : 'sms'].enabled
+}
+
+const blockers = computed(() => refusal.value?.blockers ?? preview.value?.blockers ?? [])
+// Kitle versiyon kaydedildikten sonra değiştiyse bugünkü kişi sayısı.
+const recipientsNow = computed(() => refusal.value?.recipients ?? (preview.value?.current === false ? preview.value.recipients : undefined))
+
+// Boşsa ekrandaki versiyon onaylanabilir.
+const approveNote = computed(() => {
+  if (conflict.value) return 'Onaylamak için önce hangi metinle devam edeceğinizi seçin.'
+  if (saving.value) return pending.value ? 'Kanal kaydedilirken onaylanamaz.' : 'Kaydedilirken onaylanamaz.'
+  if (draft.value) return 'Metin düzenlenirken onaylanamaz. Önce kaydedin veya vazgeçin.'
+  return blockers.value.length || !preview.value?.approvable ? 'Bu hâliyle onaylanamaz, nedeni yukarıda yazıyor.' : ''
+})
+
+async function approve() {
+  if (approving.value || approveNote.value) return
+  approving.value = true
+  saveError.value = message.value = ''
+  const shown = campaign.value!
+  const answer = await approveVersion(props.id, shown.version.id)
+  if (!('code' in answer)) {
+    // Onay kesin; aşağıdaki okuma yavaş veya başarısız olsa da ekranda görünür.
+    await show({ ...shown, approved: answer, preview: null }, '')
+    const result = await getCampaign(props.id)
+    if ('campaign' in result && result.campaign.approved) campaign.value = result.campaign
+    else message.value = 'Kampanyanın son hâli yeniden okunamadı, gösterilen bilgiler onay cevabındandır.'
+  } else if (answer.code === 'audience_changed' || answer.code === 'not_approvable') {
+    const changed = 'Kitle önizlemeden sonra değişti. Ekrandaki sayılar ve örnekler eski kitleye ait.'
+    refusal.value = { blockers: answer.blockers ?? [changed], recipients: answer.recipients }
+    focus('blockers')
+  } else if (['unknown', 'stale_version', 'already_approved'].includes(answer.code)) await settle(shown.version.id, answer.code)
+  else saveError.value = answer.message
+  approving.value = false
+}
+
+// settle onayın sonucunu kampanyayı okuyarak bulur. Onayı kendiliğinden yeniden göndermez.
+async function settle(version: number, code: string) {
+  const result = await getCampaign(props.id)
+  if (!('campaign' in result)) {
+    saveError.value = {
+      stale_version: 'Kampanyanın daha yeni bir versiyonu var ama okunamadı. Onay yapılmadı, yeniden deneyin.',
+      already_approved: 'Kampanya başka bir versiyonla onaylanmış ama okunamadı. Sayfayı yenileyin.',
+    }[code] ?? 'Sunucudan cevap gelmedi, onayın yapılıp yapılmadığı bilinmiyor. Yeniden onaylayabilirsiniz, mesajlar iki kez yazılmaz.'
+    return
+  }
+  const latest = result.campaign
+  if (latest.approved) {
+    return show(latest, latest.approved.version_id === version ? '' : 'Kampanya başka bir versiyonla onaylanmış, onaylanan versiyon gösteriliyor.')
+  }
+  campaign.value = latest
+  if (latest.version.id === version) saveError.value = 'Sunucudan cevap gelmedi, kampanya henüz onaylanmamış görünüyor. Yeniden deneyin.'
+  else {
+    saveError.value = 'Kampanya başka bir yerde değiştirilmiş, son versiyon gösteriliyor. Kontrol edip yeniden onaylayın.'
+    title.value?.focus() // düğmede kalsaydı ikinci Enter görülmemiş versiyonu onaylardı
+  }
 }
 
 const audience = computed<Audience | undefined>(() => {
@@ -226,19 +285,27 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
       <p v-if="campaign || generated" class="brief">{{ campaign?.brief ?? generated?.brief }}</p>
 
       <section v-if="campaign?.approved" class="approved">
-        <h3>Onaylandı</h3>
+        <h3 id="approved" tabindex="-1">Onaylandı</h3>
         <p>{{ time(campaign.approved.approved_at) }}</p>
         <p><b>{{ count(campaign.approved.messages) }}</b> mesaj gönderim kuyruğuna yazıldı. Metinler artık değişmez.</p>
       </section>
 
-      <section v-if="!conflict && preview?.blockers.length" class="notice error">
-        <h3>Bu kampanya onaylanamaz</h3>
+      <section v-if="!conflict && blockers.length" class="notice error">
+        <h3 id="blockers" tabindex="-1">Bu kampanya onaylanamaz</h3>
         <ul>
-          <li v-for="blocker in preview.blockers" :key="blocker">{{ blocker }}</li>
+          <li v-for="blocker in blockers" :key="blocker">{{ blocker }}</li>
         </ul>
-        <p v-if="campaign && !preview.current">
-          Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(preview.recipients) }} kişi. Metni değiştirmeden kaydetmek de kitleyi yeniler.
-        </p>
+        <template v-if="campaign && recipientsNow !== undefined">
+          <p>Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(recipientsNow) }} kişi.</p>
+          <button
+            v-if="!draft"
+            type="button"
+            :aria-disabled="saving"
+            @click="save(toEdit(campaign.version), 'Kitle yenilendi. Yeni önizlemeyi kontrol edip onaylayın.')"
+          >
+            Kitleyi yenile
+          </button>
+        </template>
       </section>
       <section v-if="!conflict && warnings?.length" class="notice">
         <h3>Uyarılar</h3>
@@ -256,7 +323,7 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
               :id="`channel-${c}`"
               type="checkbox"
               :checked="campaign.version[c].enabled !== (pending === c)"
-              :disabled="saving || !!draft || onlyOpen(c)"
+              :disabled="saving || approving || !!draft || onlyOpen(c)"
               @change="toggle(c)"
             />
             {{ names[c] }}
@@ -273,17 +340,19 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
           @save="save(toEdit(campaign.version, draft), 'Değişiklik kaydedildi.')"
           @cancel="show(campaign, '')"
         />
-        <p v-else-if="preview"><button ref="editButton" type="button" class="secondary" :aria-disabled="saving" @click="edit">Düzenle</button></p>
+        <p v-else-if="preview"><button ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button></p>
         <p role="status">{{ message }}</p>
         <div role="alert">
           <p v-if="saveError" class="notice error">{{ saveError }}</p>
         </div>
       </div>
 
-      <p v-if="generated || preview" class="muted">
-        <template v-if="preview && !conflict">Şu anki hâliyle <b>{{ count(preview.messages) }}</b> mesaj. </template>
-        <template v-if="!campaign?.approved">Henüz hiçbir mesaj gönderilmedi. Onay şimdilik yalnızca API ile yapılıyor.</template>
-      </p>
+      <section v-if="preview" class="approve" aria-label="Onay">
+        <button type="button" :aria-disabled="approving || !!approveNote" aria-describedby="approve-note" @click="approve">
+          {{ approving ? 'Onaylanıyor…' : approveNote ? 'Onayla ve gönder' : `Onayla ve ${count(preview.messages)} mesajı gönder` }}
+        </button>
+        <p id="approve-note" class="muted hint">{{ approveNote || 'Gönderim hemen başlar ve geri alınamaz.' }}</p>
+      </section>
       <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
     </div>
 

@@ -58,6 +58,7 @@ export interface Limit {
 
 export interface Preview {
   current: boolean // kitle versiyon kaydedildiğinden beri aynı
+  approvable: boolean
   everyone: boolean
   recipients: number
   messages: number
@@ -69,9 +70,15 @@ export interface Preview {
   blockers: string[]
 }
 
+export interface Approval {
+  version_id: number
+  approved_at: string
+  messages: number // kuyruğa yazılan
+}
+
 export interface Campaign {
   brief: string
-  approved: { approved_at: string; messages: number } | null
+  approved: Approval | null
   version: {
     id: number
     audience: string
@@ -104,31 +111,40 @@ export interface Edit {
   email: { subject: string; body: string } | null
 }
 
-export interface SaveError {
-  code: string // sunucunun kodu; "unknown" ise cevap gelmedi, kaydın yapılıp yapılmadığı bilinmiyor
+export interface RequestError {
+  code: string // sunucunun kodu; "unknown" ise cevap gelmedi, isteğin yapılıp yapılmadığı bilinmiyor
   message: string
   fields?: Record<string, string> // "sms.body" gibi alan ve sorunu
+  recipients?: number // audience_changed: bugünkü kişi sayısı
+  blockers?: string[] // not_approvable: onayı engelleyen nedenler
 }
 
-export async function saveVersion(id: string, base: number, edit: Edit): Promise<{ campaign: Campaign } | SaveError> {
+// post cevabı döner. key başarılı cevapta mutlaka bulunan alandır; yoksa cevap gelmemiş sayılır.
+async function post<T extends object>(url: string, body: object, key: keyof T & string): Promise<T | RequestError> {
   try {
-    const response = await fetch(`/api/campaigns/${id}/versions`, {
+    const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ base_version_id: base, ...edit }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     })
     if (!response.ok) {
       const error = await response.json().catch(() => null) // 403 JSON değildir
       return error?.code ? error : { code: 'http', message: `Sunucu isteği kabul etmedi (HTTP ${response.status}).` }
     }
-    const campaign: Campaign = await response.json()
-    if (!campaign.version) throw new Error('version yok')
-    return { campaign }
+    const answer: T = await response.json()
+    if (!answer[key]) throw new Error(`${key} yok`)
+    return answer
   } catch {
     return { code: 'unknown', message: 'Sunucudan cevap gelmedi.' }
   }
 }
+
+export const saveVersion = (id: string, base: number, edit: Edit) =>
+  post<Campaign>(`/api/campaigns/${id}/versions`, { base_version_id: base, ...edit }, 'version')
+
+export const approveVersion = (id: string, version: number) =>
+  post<Approval>(`/api/campaigns/${id}/approve`, { version_id: version }, 'approved_at')
 
 // Sunucunun olay göndermeden geçirebileceği en uzun süre 75 saniyedir (internal/generate/generate.go).
 const maxSilence = 90_000
