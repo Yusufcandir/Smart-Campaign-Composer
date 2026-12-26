@@ -1,24 +1,28 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Texts } from './api'
 
-defineProps<{ texts: Texts }>()
+const props = defineProps<{ texts: Texts; closed?: { sms: boolean; email: boolean } }>()
+const hasVariable = computed(() => (props.texts.sms + props.texts.email_subject + props.texts.email_body).includes('{{first_name}}'))
 </script>
 
-<!-- Kutuların yüksekliği sabittir, metin akarken sayfa oynamaz. Uzun metin kendi içinde kayar. -->
+<!-- Kutuların yüksekliği sabittir, metin akarken sayfa oynamaz. Uzun metin kendi içinde kayar.
+     Önizlemenin ayrıntıları kutunun altına gelir, yüklenince kutu yerinden oynamaz. -->
 <template>
   <div class="texts">
     <section>
-      <h3>SMS</h3>
+      <h3>SMS{{ closed?.sms ? ' kapalı' : '' }}</h3>
       <div class="phone">
         <p class="phone-top">Marka adınız</p>
         <div class="phone-screen" role="group" aria-label="SMS metni" tabindex="0">
           <p v-if="texts.sms" class="bubble">{{ texts.sms }}</p>
-          <p v-else class="muted">SMS burada görünecek.</p>
+          <p v-else class="muted">{{ closed?.sms ? 'Bu kanal kapalı, SMS gönderilmez.' : 'SMS burada görünecek.' }}</p>
         </div>
       </div>
+      <slot name="sms" />
     </section>
     <section>
-      <h3>Email</h3>
+      <h3>Email{{ closed?.email ? ' kapalı' : '' }}</h3>
       <div class="mail">
         <!-- Gelen kutusundaki satır; aynı metin aşağıda olduğu için ekran okuyucu atlar. -->
         <div class="mail-row" aria-hidden="true">
@@ -33,10 +37,11 @@ defineProps<{ texts: Texts }>()
         <div class="mail-open" role="group" aria-label="Email metni" tabindex="0">
           <h4 v-if="texts.email_subject">{{ texts.email_subject }}</h4>
           <p v-if="texts.email_body">{{ texts.email_body }}</p>
-          <p v-if="!texts.email_subject && !texts.email_body" class="muted">Email burada görünecek.</p>
+          <p v-if="!texts.email_subject && !texts.email_body" class="muted">{{ closed?.email ? 'Bu kanal kapalı, email gönderilmez.' : 'Email burada görünecek.' }}</p>
         </div>
       </div>
+      <slot name="email" />
     </section>
-    <p class="muted hint"><code v-pre>{{first_name}}</code> yerine alıcının adı yazılır.</p>
+    <p v-if="hasVariable" class="muted hint"><code v-pre>{{first_name}}</code> yerine alıcının adı yazılır.</p>
   </div>
 </template>

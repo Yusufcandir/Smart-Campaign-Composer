@@ -7,7 +7,7 @@ import realStream from './testdata/generate.sse?raw'
 enableAutoUnmount(afterEach)
 
 const example = JSON.parse(config).examples[0].brief as string
-const segment = { description: 'Bütün kullanıcılar', recipients: 1234, sms_recipients: 1000, email_recipients: 900, warnings: ['Kitle seçiminde kullanılmadı: "yarın".'] }
+const segment = { description: 'Bütün kullanıcılar', everyone: false, recipients: 1234, sms_recipients: 1000, email_recipients: 900, warnings: ['Kitle seçiminde kullanılmadı: "yarın".'] }
 const content = { campaign_id: 12, version_id: 1, sms: 'Son SMS', email_subject: 'Son konu', email_body: 'Son gövde', warnings: ['Metin uyarısı'] }
 
 beforeEach(() => {
@@ -21,6 +21,7 @@ async function open() {
   let stream!: ReadableStreamDefaultController
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
+    if (url.startsWith('/api/campaigns/')) return new Promise(() => {}) // önizleme campaign.test.ts'te sınanır
     requests.push(init.body as string)
     return new Response(new ReadableStream({ start: (controller) => { stream = controller } }))
   })
@@ -63,6 +64,7 @@ test('gerçek akış baştan sona: taslak, reset, son metin, yeni adres', async 
   expect(location.pathname).toBe('/campaigns/7')
   expect(page.get('.bubble').text()).toContain('%20 indirim')
   expect(document.activeElement?.textContent).toBe('Kampanya 7 kaydedildi')
+  expect(page.text()).toContain("Metin bir kez yeniden yazıldı: Brief'te olmayan oran: %50")
 })
 
 test('reset üç taslağı da siler ve sebebini yazar', async () => {
@@ -72,7 +74,7 @@ test('reset üç taslağı da siler ve sebebini yazar', async () => {
   await send('segment', segment)
   for (const field of ['sms', 'email_subject', 'email_body']) await send('text', { field, text: `taslak-${field}` })
   expect(page.get('.texts').text().match(/taslak-/g)).toHaveLength(5) // konu ve gövde gelen kutusu satırında da var
-  await send('reset', { reason: 'LLM şu an yoğun, 2 saniye sonra yeniden denenecek.' })
+  await send('reset', { reason: 'LLM şu an yoğun, 2 saniye sonra yeniden denenecek.', problem: 'LLM yoğundu.' })
   expect(page.get('.texts').text()).not.toContain('taslak-')
   expect(stage()).toBe('LLM şu an yoğun, 2 saniye sonra yeniden denenecek.')
   await send('text', { field: 'sms', text: 'ikinci' })
@@ -168,13 +170,26 @@ test('geri düğmesi brief\'e, ileri düğmesi sonuca döner', async () => {
   expect(requests).toHaveLength(1)
 })
 
-test('kampanya adresi yenilenince kaydedildi denmez', async () => {
-  history.replaceState(null, '', '/campaigns/99')
-  const { page, requests } = await open()
-  expect(page.text()).toContain('Kayıtlı kampanyaları gösteren ekran henüz yok')
-  expect(page.text()).not.toContain('kaydedildi')
-  expect(page.get('form').isVisible()).toBe(false)
-  expect(requests).toHaveLength(0)
+test('sonuçtaki metin yeniden yazılmış değilse öyle denmez', async () => {
+  const { page, send, write, submit } = await open()
+  const reset = { reason: 'Yeniden yazılıyor', problem: 'sebep' }
+  await write('Duyur')
+  await submit()
+  await send('reset', reset) // kitle yeniden denendi, metin henüz yoktu
+  await send('segment', segment)
+  await send('content', content)
+  expect(page.text()).not.toContain('yeniden yazıldı')
+
+  history.replaceState(null, '', '/')
+  dispatchEvent(new PopStateEvent('popstate'))
+  await flushPromises()
+  await submit()
+  await send('segment', segment)
+  for (const field of ['sms', 'email_subject', 'email_body'] as const) await send('text', { field, text: content[field] })
+  await send('reset', reset)
+  await send('content', content) // ikinci deneme daha kötüydü, sunucu ilk metni tuttu
+  expect(page.text()).toContain('Son SMS')
+  expect(page.text()).not.toContain('yeniden yazıldı')
 })
 
 test('akan metin okunan bölgelerin dışındadır, aşamalar içindedir', async () => {

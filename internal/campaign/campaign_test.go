@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -98,6 +99,33 @@ func TestSavedCampaignCanBeRead(t *testing.T) {
 	if !reflect.DeepEqual(p.Warnings, d.SegmentWarnings) {
 		t.Errorf("uyarılar = %q", p.Warnings)
 	}
+}
+
+// Sayfanın testleri kampanyayı bu dosyalardan okur; cevap değişirse dosyalar da güncellenmelidir.
+func TestPageReadsRealCampaign(t *testing.T) {
+	pool, d := setup(t)
+	compare := func(file string, id int64) {
+		t.Helper()
+		got := get(pool, id).Body.String()
+		want, err := os.ReadFile("../../web/src/testdata/" + file)
+		if err != nil || got != string(want) {
+			t.Errorf("web/src/testdata/%s güncel değil (%v):\n%s", file, err, got)
+		}
+	}
+	id, version := create(t, pool, d)
+	compare("campaign.json", id)
+
+	if rec := approveVersion(pool, id, version); rec.Code != 200 {
+		t.Fatalf("onay: %d %s", rec.Code, rec.Body)
+	}
+	exec(t, pool, `UPDATE campaigns SET approved_at = '2026-12-25 12:08:22.797241+00'`)
+	compare("campaign-approved.json", id)
+
+	// Kitle kayıttan sonra değişir, SMS sınırı aşar, email kapalıdır.
+	d.Rule, d.SMS = &segment.Rule{}, strings.Repeat("ş", 161)
+	id, _ = create(t, pool, d)
+	exec(t, pool, `UPDATE campaign_versions SET email_enabled = false WHERE campaign_id = 2`)
+	compare("campaign-blocked.json", id)
 }
 
 // Kural da saklanır; yanlış okunsaydı önizleme başka bir kitleyi sayardı.

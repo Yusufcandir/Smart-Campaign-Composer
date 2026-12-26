@@ -150,11 +150,47 @@ h2:focus-visible {
   min-width: 0;
 }
 
-.unavailable {
-  display: grid;
-  gap: var(--space-m);
+/* Kampanya henüz yoksa sağ sütun da yoktur. */
+.columns > :only-child {
+  grid-column: 1 / -1;
   max-width: 40rem;
-  margin-top: var(--space-l);
+}
+
+.columns h2 ~ [role='alert'] > .notice {
+  margin-top: var(--space-m);
+}
+
+ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.approved {
+  padding-left: var(--space-m);
+  border-left: 4px solid var(--color-accent);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-m);
+  margin: var(--space-m) 0 var(--space-s);
+  padding: 0;
+  border: 0;
+}
+
+.picker legend {
+  padding: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.picker input {
+  accent-color: var(--color-accent);
+}
+
+.facts {
+  margin-bottom: var(--space-s);
 }
 
 form {

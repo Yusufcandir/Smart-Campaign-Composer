@@ -80,7 +80,7 @@ event: text
 data: {"field":"email_body","text":"adık."}
 
 event: reset
-data: {"reason":"Çıktı kurallara uymadı, yeniden yazılıyor: Brief'te olmayan oran: %50"}
+data: {"reason":"Çıktı kurallara uymadı, yeniden yazılıyor: Brief'te olmayan oran: %50","problem":"Brief'te olmayan oran: %50"}
 
 event: text
 data: {"field":"sms","text":"Merhaba "}

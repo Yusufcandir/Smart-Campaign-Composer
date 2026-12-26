@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor.** Kayıtlı kampanyayı açma, önizleme, düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor.** Düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -91,9 +91,12 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 ### Sayfa
 
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
-- Üretim bitince adres `/campaigns/{id}` olur ve son metinler görünür. Tarayıcının geri düğmesi brief'e döner. Bu adres yenilenirse metinler yerine "Kayıtlı kampanyaları gösteren ekran henüz yok" yazar; kampanya veritabanında durur.
+- Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
+- Önizlemede ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni seçilir; uzunluklar, SMS parça sayısı, uyarılar ve onay engelleri yazar. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
+- Metin üretilirken yeniden yazıldıysa sonuçta sebebi kalır. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
 - Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.
+- Kampanya yoksa, adresteki numara geçersizse, sunucu hata verirse veya 10 saniye içinde cevap vermezse her biri için ayrı bir hata görünür.
 - `/` ve `/campaigns/{id}` için sunucu aynı dosyayı verir. Başka adresler, `/api` altındaki bilinmeyenler dahil, düz metin 404 alır.
 - Sayfa her açılışta sunucuya yeniden sorulur, değişmediyse 304 döner. Adında hash olan dosyalar tarayıcıda bir yıl saklanır.
 - `/api/config` 5 saniye içinde cevap vermezse veya cevap bozuksa sayfa bunu söyler ve "Yeniden dene" düğmesi gösterir.
@@ -119,7 +122,7 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 | `start` | Kullanılan model. `mock` ise metinler hazır örnektir, Claude çağrılmaz |
 | `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı; kitle seçiminde kullanılmayan istekler varsa uyarı |
 | `text` | Bir alanın taslağına eklenecek parça |
-| `reset` | Taslak silinmeli, yeniden deneniyor; nedeni içinde |
+| `reset` | Taslak silinmeli, yeniden deneniyor. `reason` o anda gösterilen cümle, `problem` yalnızca sebeptir |
 | `content` | Doğrulanmış son metinler, uyarılar ve kaydedilen kampanyanın kimliği (`campaign_id`, `version_id`). Taslağın yerine geçer |
 | `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir, biçimi `/api/config` ile aynıdır |
 

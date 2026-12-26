@@ -54,7 +54,8 @@ type (
 		Text  string `json:"text"`
 	}
 	resetEvent struct {
-		Reason string `json:"reason"`
+		Reason  string `json:"reason"`
+		Problem string `json:"problem"` // yalnızca sebep; üretim bitince de gösterilir
 	}
 	contentEvent struct {
 		CampaignID   int64    `json:"campaign_id"`
@@ -231,15 +232,17 @@ func attempt(ctx context.Context, timeout time.Duration, emit func(string, any),
 		}
 
 		slog.Warn("llm attempt failed, retrying", "error", kind(err), "wait", wait)
-		reason := "Yanıt tamamlanamadı, yeniden deneniyor."
+		reason, problem := "Yanıt tamamlanamadı, yeniden deneniyor.", "İlk yanıt tamamlanamadı."
 		var invalid *invalidError
 		if errors.As(err, &invalid) {
 			req.Previous, req.Problem = output, invalid.problem
-			reason = "Çıktı kurallara uymadı, yeniden yazılıyor: " + invalid.problem
+			problem = invalid.problem
+			reason = "Çıktı kurallara uymadı, yeniden yazılıyor: " + problem
 		} else if wait > 0 {
+			problem = "LLM yoğundu."
 			reason = fmt.Sprintf("LLM şu an yoğun, %d saniye sonra yeniden denenecek.", seconds(wait))
 		}
-		emit("reset", resetEvent{reason})
+		emit("reset", resetEvent{reason, problem})
 
 		select {
 		case <-ctx.Done():

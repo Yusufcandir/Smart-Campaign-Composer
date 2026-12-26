@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, tip kontrolü ve testlerdir. Kayıtlı kampanyayı açma, önizleme, düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, tip kontrolü ve testlerdir. Düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -858,11 +858,39 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Sayaç** backend gibi sayar: baştaki ve sondaki boşluklar hariç, Unicode karakteri olarak (emoji 1). Mesaj uzunlukları ise UTF-16 birimiyle sayılır (emoji 2); iki sayaç bilerek farklıdır.
 
-**Adres:** `content` gelince `/campaigns/{id}` geçmişe eklenir, geri düğmesi brief'e döner. Kampanya ekranı yazılana kadar bu adres yenilenince sayfa, kayıtlı kampanyaları gösteren ekranın olmadığını söyler. Kampanyanın var olduğunu iddia etmez, çünkü sunucuya sormaz.
+**Adres:** `content` gelince `/campaigns/{id}` geçmişe eklenir, geri düğmesi brief'e döner.
 
 **Ekran okuyucu:** Yalnızca aşamalar okunur (kitle seçiliyor, kişi sayısı, yeniden denemenin sebebi, hata). Akan metin okunan bölgenin dışındadır; bitince odak kampanya başlığına geçer.
 
 **Örnek cevaplar:** `web/src/testdata` içindeki dosyaları Go testleri gerçek cevapla karşılaştırır, sayfanın testleri aynı dosyaları okur. Bir olayın biçimi değişirse testler kalır. **Bedel:** Mock metni değişince bu dosyalar da güncellenir.
+
+### Kampanya önizlemesi
+
+**Tek kaynak API'dir.** Üretimden sonra da, yenilenince de, link açılınca da sayfa `GET /api/campaigns/{id}` cevabını gösterir. Üretimin son metni yalnızca bu cevap gelene kadar ve cevap alınamazsa ekrandadır.
+
+**Üç örnek tek kutuda.** İlk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı telefon ve email kutusunda gösterilir. **Neden:** Üç SMS'i bir telefonda alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
+
+**Alternatif:** Üç kutuyu birlikte göstermek. Hepsi bir bakışta görünürdü, ama dar ekranda altı kutu alt alta gelirdi.
+
+**Bedel:** Diğer örnekleri görmek için seçim yapılır. En uzun uzunluk ve ismi olmayan kişi sayısı bu yüzden seçimden bağımsız yazılır.
+
+**Seçim ve sayılar kutunun altındadır.** Üretimden sonra yüklenince kutunun üstüne girseydi mesajı aşağı iterdi.
+
+**Hatalar:**
+
+| Durum | Görünen | Yeniden yükleme düğmesi |
+|---|---|---|
+| Kampanya yok (404) | Bu numarayla bir kampanya yok | Yok, sonuç değişmez |
+| Numara rakam değil | Numara geçersiz; istek gönderilmez | Yok |
+| Sunucu hatası | Sunucuda bir hata oluştu, HTTP kodu | Var |
+| 10 saniye cevap yok | Sunucu 10 saniye içinde cevap vermedi | Var |
+| Bağlantı yok veya cevap bozuk | Sunucudan cevap alınamadı | Var |
+
+Üretimden hemen sonra düğme her hatada vardır ve son metin ekranda kalır. Sınır 10 saniyedir, çünkü bu istek Claude'u beklemez, yalnızca kitleyi okur.
+
+**Geç gelen cevap:** Her kampanyanın ekranı ayrı kurulur. Başka kampanyaya geçilince eski ekran silinir, geç gelen cevabı yeni ekrana yazamaz.
+
+**Yeniden yazmanın sebebi** sonuçta bir satır olarak kalır, çünkü `reset` cümlesi hızlı geçer ve okunamaz. Bunun için `reset` olayına yalnızca sebebi taşıyan `problem` eklendi. İkinci deneme daha kötü olduğu için ilk metin tutulduysa satır yazılmaz. **Bedel:** Sebep kaydedilmez, sayfa yenilenince veya link başka sekmede açılınca görünmez.
 
 ### Dil ve paketler: TypeScript 6.0.3
 

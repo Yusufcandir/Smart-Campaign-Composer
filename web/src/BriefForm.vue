@@ -8,6 +8,7 @@ export interface Generated {
   brief: string
   audience: Audience
   content: Content
+  rewritten?: string // metin yeniden yazıldıysa sebebi; kaydedilmez
 }
 
 const props = defineProps<{ examples: Example[] }>()
@@ -32,6 +33,7 @@ const stage = ref('')
 const failure = ref('')
 const audience = ref<Audience | null>(null)
 const texts = reactive(emptyTexts())
+let first: (Texts & { problem: string }) | undefined // reset'ten önceki metin
 
 const input = ref<HTMLTextAreaElement>()
 const button = ref<HTMLButtonElement>()
@@ -53,6 +55,7 @@ async function submit() {
   busy.value = true
   failure.value = ''
   audience.value = null
+  first = undefined
   stage.value = 'Brief okunuyor, kitle seçiliyor…'
   await nextTick()
   // Dar ekranda sonuç formun altında, görünmeyen yerdedir.
@@ -76,11 +79,15 @@ function show(event: GenerateEvent, sent: string) {
       texts[event.data.field] += event.data.text
       break
     case 'reset':
+      if (audience.value) first = { ...texts, problem: event.data.problem } // öncesinde kitle denenir, metin yoktur
       Object.assign(texts, emptyTexts())
       stage.value = event.data.reason
       break
-    case 'content':
-      emit('generated', { brief: sent, audience: audience.value!, content: event.data })
+    case 'content': {
+      // İkinci deneme daha kötüyse sunucu ilk metni tutar; o zaman metin yeniden yazılmış sayılmaz.
+      const kept = first && first.sms === event.data.sms && first.email_subject === event.data.email_subject && first.email_body === event.data.email_body
+      emit('generated', { brief: sent, audience: audience.value!, content: event.data, rewritten: kept ? undefined : first?.problem })
+    }
   }
 }
 

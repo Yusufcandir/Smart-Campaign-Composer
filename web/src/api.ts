@@ -25,9 +25,10 @@ export interface Texts {
 
 export interface Audience {
   description: string
+  everyone: boolean // koşul yok, bütün kullanıcılar
   recipients: number
-  sms_recipients: number
-  email_recipients: number
+  sms_recipients?: number // onaylanmış kampanyada bilinmez
+  email_recipients?: number
   warnings: string[]
 }
 
@@ -40,9 +41,55 @@ export type GenerateEvent =
   | { name: 'start'; data: { model: string } }
   | { name: 'segment'; data: Audience }
   | { name: 'text'; data: { field: keyof Texts; text: string } }
-  | { name: 'reset'; data: { reason: string } }
+  | { name: 'reset'; data: { reason: string; problem: string } }
   | { name: 'content'; data: Content }
   | { name: 'error'; data: { message: string } }
+
+interface Length {
+  max_length: number
+  over_limit: number // sınırı aşan kişi
+}
+
+export interface Preview {
+  current: boolean // kitle versiyon kaydedildiğinden beri aynı
+  everyone: boolean
+  recipients: number
+  messages: number
+  sms: (Length & { recipients: number; fallback: number; max_parts: number; total_parts: number }) | null // kanal kapalıysa null
+  email: { recipients: number; fallback: number; subject: Length; body: Length } | null
+  limits: Record<keyof Texts, { limit: number }>
+  examples: { channel: 'sms' | 'email'; kind: 'first' | 'longest' | 'fallback'; subject?: string; body: string }[]
+  warnings: string[]
+  blockers: string[]
+}
+
+export interface Campaign {
+  brief: string
+  approved: { approved_at: string; messages: number } | null
+  version: {
+    audience: string
+    recipients: number // kaydedildiği andaki kişi sayısı
+    sms: { enabled: boolean; body: string }
+    email: { enabled: boolean; subject: string; body: string }
+  }
+  preview: Preview | null // onaylandıysa null
+}
+
+// getCampaign kampanyayı veya gösterilecek hatayı döner. retry false ise yeniden denemek sonucu değiştirmez.
+export async function getCampaign(id: string): Promise<{ campaign: Campaign } | { error: string; retry: boolean }> {
+  if (!/^\d+$/.test(id)) return { error: 'Adresteki kampanya numarası geçersiz. Numara yalnızca rakamlardan oluşur.', retry: false }
+  try {
+    const response = await fetch(`/api/campaigns/${id}`, { signal: AbortSignal.timeout(10_000) })
+    if (response.status === 404) return { error: 'Bu numarayla bir kampanya yok. Adresi kontrol edin.', retry: false }
+    if (!response.ok) return { error: `Sunucuda bir hata oluştu (HTTP ${response.status}), kampanya okunamadı.`, retry: true }
+    const campaign: Campaign = await response.json()
+    if (!campaign.version) throw new Error('version yok')
+    return { campaign }
+  } catch (error) {
+    if ((error as Error).name === 'TimeoutError') return { error: 'Sunucu 10 saniye içinde cevap vermedi.', retry: true }
+    return { error: 'Sunucudan cevap alınamadı. Uygulamanın açık olduğunu kontrol edin.', retry: true }
+  }
+}
 
 // Sunucunun olay göndermeden geçirebileceği en uzun süre 75 saniyedir (internal/generate/generate.go).
 const maxSilence = 90_000
