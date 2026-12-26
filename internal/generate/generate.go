@@ -15,6 +15,8 @@ import (
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
+// Sayfa 90 saniye olay gelmezse vazgeçer (web/src/api.ts). En uzun sessizlik reset'ten sonradır:
+// maxBusyWait + contentTimeout + saveTimeout = 75 saniye. Bunlar uzarsa orası da uzamalı.
 const (
 	maxAttempts    = 2
 	segmentTimeout = 30 * time.Second
@@ -63,8 +65,8 @@ type (
 		Warnings     []string `json:"warnings"`
 	}
 	errorEvent struct {
-		Message  string   `json:"message"`
-		Examples []string `json:"examples,omitempty"`
+		Message  string        `json:"message"`
+		Examples []llm.Example `json:"examples,omitempty"`
 	}
 )
 

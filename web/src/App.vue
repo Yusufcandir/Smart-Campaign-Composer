@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { getConfig, type Config } from './api'
+import BriefForm, { type Generated } from './BriefForm.vue'
+import CampaignPage from './CampaignPage.vue'
 
 const config = ref<Config>()
 const failed = ref(false)
@@ -19,6 +21,29 @@ async function load() {
   }
 }
 load()
+
+const path = ref(location.pathname)
+const campaignID = computed(() => /^\/campaigns\/([^/]+)$/.exec(path.value)?.[1])
+const generated = ref<Generated>()
+const form = ref<InstanceType<typeof BriefForm>>()
+
+async function showPath() {
+  path.value = location.pathname
+  await nextTick()
+  if (!campaignID.value) form.value?.focus()
+}
+addEventListener('popstate', showPath)
+
+// Yeni adres geçmişe eklenir, tarayıcının geri düğmesi brief'e döner.
+function go(to: string) {
+  history.pushState(null, '', to)
+  showPath()
+}
+
+function show(result: Generated) {
+  generated.value = result
+  go(`/campaigns/${result.content.campaign_id}`)
+}
 </script>
 
 <template>
@@ -36,10 +61,19 @@ load()
       <div v-if="failed" class="notice error">
         <p>
           <strong>Sunucudan cevap alınamadı.</strong> Claude'un mu deneme modunun mu çalıştığı bilinmiyor. Uygulamanın
-          açık olduğunu kontrol edip yeniden dene.
+          açık olduğunu kontrol edip yeniden deneyin.
         </p>
         <button type="button" @click="load">{{ loading ? 'Deneniyor…' : 'Yeniden dene' }}</button>
       </div>
     </div>
+    <CampaignPage
+      v-if="campaignID"
+      :id="campaignID"
+      :key="campaignID"
+      :generated="String(generated?.content.campaign_id) === campaignID ? generated : undefined"
+      @back="go('/')"
+    />
+    <!-- v-show: başka adresteyken de brief ve süren üretim korunur. -->
+    <BriefForm v-if="config" v-show="!campaignID" ref="form" :examples="config.examples" @generated="show" />
   </main>
 </template>

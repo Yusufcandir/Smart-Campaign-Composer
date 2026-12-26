@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import App from './App.vue'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
-const mock = { model: 'mock', examples: ['Bütün kullanıcılara duyur.'] }
+const mock = { model: 'mock', examples: [{ brief: 'Bütün kullanıcılara duyur.', unsupported: false }] }
 
 async function open(answer: () => Promise<Response>) {
   const fetch = vi.fn(answer)
@@ -18,12 +18,14 @@ test('mock çalışıyorsa uyarı kalıcıdır', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/config', expect.anything())
   expect(page.get('h1').text()).toBe('Smart Campaign Composer')
   expect(page.get('[role=status]').text()).toContain('Deneme modu: Claude kullanılmıyor')
-  expect(page.find('button').exists()).toBe(false) // kapatma düğmesi yok
+  expect(page.get('[role=status]').find('button').exists()).toBe(false) // kapatma düğmesi yok
 })
 
 test('Claude çalışıyorsa uyarı yok', async () => {
   const { page } = await open(async () => json({ model: 'claude-haiku-5-5', examples: [] }))
-  expect(page.get('main').text()).toBe('')
+  expect(page.get('[role=status]').text()).toBe('')
+  expect(page.find('.examples').exists()).toBe(false)
+  expect(page.find('form').exists()).toBe(true)
 })
 
 test.each<[string, () => Promise<Response>]>([

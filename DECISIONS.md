@@ -775,11 +775,11 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; API'ye eklenen bilgiler, sayfanın servis edilmesi, tip kontrolü, testler ve mock uyarısıdır. Brief, önizleme, düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, tip kontrolü ve testlerdir. Kayıtlı kampanyayı açma, önizleme, düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
 
 ### Model bilgisi: `GET /api/config`
 
-Çalışan modelin adını döner; mock ise tanıdığı brief'leri de döner, Claude ise liste boştur.
+Çalışan modelin adını döner; mock ise tanıdığı brief'leri de döner, Claude ise liste boştur. Her brief'in yanında desteklenmeyen istek içerip içermediği (`unsupported`) yazar. Bu değer elle yazılmaz, mock'un hazır kitle cevabı üretimdeki gibi okunarak bulunur; sayfa brief metnini tanımak zorunda kalmaz.
 
 **Neden:** Pazarlamacı mock ile çalıştığını ve hangi brief'leri yazabileceğini üretimden önce bilmelidir. Model adı `start` olayında, liste ise yalnızca hata olayında geliyordu.
 
@@ -838,6 +838,31 @@ Yalnızca kendi script, stil ve resimlerimize ve kendi API'mize izin verilir. Sa
 ### Model bilgisi alınamazsa
 
 Sayfa 5 saniye bekler, sonra modelin bilinmediğini söyler ve yeniden denemeyi önerir. **Neden:** Uyarının sessizce görünmemesi, mock çalışırken "Claude çalışıyor" sanılmasına yol açardı. Aynı nedenle `model` alanı olmayan cevap da hata sayılır.
+
+### Görünüş
+
+Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği mesajdır. Bu yüzden ekranda yalnızca telefon ve gelen kutusu öne çıkar, kalan her şey sade tutulur.
+
+- **Renk:** Açık gri-yeşil zemin, işlemler için tek renk (petrol). Sarı yalnızca uyarı, kırmızı yalnızca hatadır.
+- **Yazı:** Bilgisayarın kendi arayüz yazı tipi. Dışarıdan yazı tipi yüklenmez.
+- **Yerleşim:** Solda brief, sağda sonuç; dar ekranda alt alta. Dar ekranda üretim başlayınca sayfa sonuca kayar.
+- **Zıplama:** Telefon ve email sabit yüksekliktedir, uzun metin kendi içinde kayar. Durum ve kitle alanının yeri baştan ayrılır. **Bedel:** Kısa metinde altta boşluk kalır; yeniden denemenin sebebi ayrılan yerden uzunsa kutular bir kez kayar.
+
+### Üretimin izlenmesi
+
+**Bekleme sınırı 90 saniye.** Sayfa bu süre boyunca hiç olay gelmezse isteği iptal eder; her olay süreyi baştan başlatır. Backend en çok 75 saniye susabilir: yeniden denemeden önce 10 saniye bekleme, 60 saniye metin çağrısı, 5 saniye kayıt. Daha kısa bir sınır, ücreti ödenmiş ve bitmek üzere olan bir üretimi keserdi. İptal sunucuya da ulaşır, Claude çağrısı durur. **Bedel:** Bağlantı sessizce ölürse pazarlamacı bunu 90 saniye sonra öğrenir. Backend süreleri uzarsa bu sayı da elle uzatılmalıdır.
+
+**`content` gelmeden biten akış hatadır.** Taslaklar silinir, brief kalır, otomatik yeniden deneme yapılmaz; yeni istek ücretlidir, kararı pazarlamacı verir. **Bedel:** Bağlantı tam kayıttan sonra koparsa kampanya kaydedilmiş olur ama sayfa numarasını öğrenemez. Yeniden üretilince ikinci bir taslak oluşur; onaylanmayan taslak mesaj göndermez.
+
+**Brief sekmede saklanır** (`sessionStorage`). Sayfa yenilenince durur, üretim başlamaz. **Alternatif:** `localStorage` kapanan sekmeden sonra da saklardı, ama brief ortak bir bilgisayarda kalırdı ve iki sekme birbirinin brief'ini ezerdi.
+
+**Sayaç** backend gibi sayar: baştaki ve sondaki boşluklar hariç, Unicode karakteri olarak (emoji 1). Mesaj uzunlukları ise UTF-16 birimiyle sayılır (emoji 2); iki sayaç bilerek farklıdır.
+
+**Adres:** `content` gelince `/campaigns/{id}` geçmişe eklenir, geri düğmesi brief'e döner. Kampanya ekranı yazılana kadar bu adres yenilenince sayfa, kayıtlı kampanyaları gösteren ekranın olmadığını söyler. Kampanyanın var olduğunu iddia etmez, çünkü sunucuya sormaz.
+
+**Ekran okuyucu:** Yalnızca aşamalar okunur (kitle seçiliyor, kişi sayısı, yeniden denemenin sebebi, hata). Akan metin okunan bölgenin dışındadır; bitince odak kampanya başlığına geçer.
+
+**Örnek cevaplar:** `web/src/testdata` içindeki dosyaları Go testleri gerçek cevapla karşılaştırır, sayfanın testleri aynı dosyaları okur. Bir olayın biçimi değişirse testler kalır. **Bedel:** Mock metni değişince bu dosyalar da güncellenir.
 
 ### Dil ve paketler: TypeScript 6.0.3
 

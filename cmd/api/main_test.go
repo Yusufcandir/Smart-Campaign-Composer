@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -39,12 +40,12 @@ func TestConfig(t *testing.T) {
 	none := func(http.ResponseWriter, *http.Request) {}
 	tests := []struct {
 		name, key, llmModel, model string
-		examples                   []string
+		examples                   int
 	}{
-		{"mock", "", "", "mock", llm.Examples()},
-		{"mock, model seçili", " ", "claude-x", "mock", llm.Examples()},
-		{"Claude", key, "", "claude-haiku-5-5", []string{}},
-		{"Claude, model seçili", " " + key + "\n", "claude-x", "claude-x", []string{}},
+		{"mock", "", "", "mock", 5},
+		{"mock, model seçili", " ", "claude-x", "mock", 5},
+		{"Claude", key, "", "claude-haiku-5-5", 0},
+		{"Claude, model seçili", " " + key + "\n", "claude-x", "claude-x", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,9 +57,16 @@ func TestConfig(t *testing.T) {
 				t.Fatalf("durum = %d, hata %v: %s", rec.Code, err, rec.Body)
 			}
 			list, ok := got["examples"].([]any) // null değil, liste
-			same := slices.EqualFunc(list, tt.examples, func(a any, b string) bool { return a == b })
-			if len(got) != 2 || got["model"] != tt.model || !ok || !same {
+			if len(got) != 2 || got["model"] != tt.model || !ok || len(list) != tt.examples {
 				t.Errorf("cevap = %s", rec.Body)
+			}
+			// Sayfanın testleri bu dosyayı okur; biçim değişirse burada görülür.
+			page, err := os.ReadFile("../../web/src/testdata/config.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.model == "mock" && rec.Body.String() != string(page) {
+				t.Errorf("web/src/testdata/config.json güncel değil:\n%s", rec.Body)
 			}
 			// Key'in bir parçası da, başlıklar da dahil.
 			if all := rec.Body.String() + strings.Join(slices.Concat(slices.Collect(maps.Values(rec.Header()))...), " "); strings.Contains(all, "sk-ant") || strings.Contains(all, "gizli") {

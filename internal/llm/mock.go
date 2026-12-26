@@ -3,10 +3,13 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
 // MockName ekranda ve logda gösterilen model adıdır.
@@ -91,13 +94,22 @@ var examples = []example{
 	},
 }
 
-// Examples mock'un tanıdığı brief'lerdir.
-func Examples() []string {
-	briefs := make([]string, len(examples))
+// Example mock'un tanıdığı bir brief'tir.
+type Example struct {
+	Brief       string `json:"brief"`
+	Unsupported bool   `json:"unsupported"` // desteklenmeyen istek içerir, bilerek hata verir
+}
+
+// Examples mock'un tanıdığı brief'lerdir. Unsupported elle yazılmaz, hazır kitle cevabı
+// üretimdeki gibi okunarak bulunur.
+func Examples() []Example {
+	list := make([]Example, len(examples))
 	for i, e := range examples {
-		briefs[i] = e.brief
+		_, _, err := segment.Parse([]byte(e.segment))
+		var unsupported *segment.UnsupportedError
+		list[i] = Example{e.brief, errors.As(err, &unsupported)}
 	}
-	return briefs
+	return list
 }
 
 func find(brief string) (*example, error) {

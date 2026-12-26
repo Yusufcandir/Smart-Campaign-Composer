@@ -79,7 +79,7 @@ func newLLM(key, model string) (client llm.Client, name string) {
 // config sayfaya üretimden önce hangi modelin çalıştığını ve mock ise tanıdığı brief'leri söyler.
 // Key buraya hiç verilmez, cevaba da giremez.
 func config(client llm.Client, model string) http.HandlerFunc {
-	examples := []string{}
+	examples := []llm.Example{}
 	if _, mock := client.(llm.Mock); mock {
 		examples = llm.Examples()
 	}
@@ -87,8 +87,8 @@ func config(client llm.Client, model string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(struct {
-			Model    string   `json:"model"`
-			Examples []string `json:"examples"`
+			Model    string        `json:"model"`
+			Examples []llm.Example `json:"examples"`
 		}{model, examples})
 	}
 }

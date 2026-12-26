@@ -49,7 +49,7 @@ type BusyError struct {
 func (e *BusyError) Error() string { return fmt.Sprintf("llm yoğun, retry-after %s", e.RetryAfter) }
 
 // UnknownBriefError mock'un brief'i tanımadığını söyler.
-type UnknownBriefError struct{ Examples []string }
+type UnknownBriefError struct{ Examples []Example }
 
 func (e *UnknownBriefError) Error() string {
 	return "Mock LLM bu brief'i tanımıyor, yalnızca hazır örnek brief'lerle çalışır."

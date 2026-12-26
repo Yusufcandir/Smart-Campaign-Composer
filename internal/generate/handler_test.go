@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -105,7 +106,18 @@ func TestUnknownBriefSendsExampleList(t *testing.T) {
 		t.Fatalf("%v: %s", err, all)
 	}
 	if !slices.Equal(got.Examples, llm.Examples()) {
-		t.Errorf("örnekler = %q", got.Examples)
+		t.Errorf("örnekler = %v", got.Examples)
+	}
+}
+
+// Sayfanın testleri bu dosyaları okur; olayların biçimi değişirse burada görülür.
+func TestPageReadsRealStream(t *testing.T) {
+	for file, example := range map[string]int{"generate.sse": 4, "unsupported.sse": 3} {
+		_, got := post(t, llm.Mock{}, body(llm.Examples()[example].Brief))
+		want, err := os.ReadFile("../../web/src/testdata/" + file)
+		if err != nil || got != string(want) {
+			t.Errorf("web/src/testdata/%s güncel değil (%v):\n%s", file, err, got)
+		}
 	}
 }
 

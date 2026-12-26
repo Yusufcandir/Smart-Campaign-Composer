@@ -1,0 +1,6 @@
+event: start
+data: {"model":"test"}
+
+event: error
+data: {"message":"Bu istekler desteklenmiyor: Ege bölgesi. Brief'i düzenleyip yeniden deneyin. Kullanılabilen kitle koşulları: şehir, sepete ekleme, alışveriş ve toplam harcama. Bölge yerine şehirleri tek tek yazabilirsiniz."}
+

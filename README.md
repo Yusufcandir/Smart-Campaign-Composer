@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzün yalnızca iskeleti var:** sayfa açılıyor ve mock LLM çalışıyorsa uyarı gösteriyor; brief yazma, önizleme, düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor.** Kayıtlı kampanyayı açma, önizleme, düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -90,14 +90,18 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 
 ### Sayfa
 
-- `/` ve `/campaigns/{id}` aynı sayfayı açar. Başka adresler, `/api` altındaki bilinmeyenler dahil, düz metin 404 alır.
+- `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
+- Üretim bitince adres `/campaigns/{id}` olur ve son metinler görünür. Tarayıcının geri düğmesi brief'e döner. Bu adres yenilenirse metinler yerine "Kayıtlı kampanyaları gösteren ekran henüz yok" yazar; kampanya veritabanında durur.
+- Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
+- Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.
+- `/` ve `/campaigns/{id}` için sunucu aynı dosyayı verir. Başka adresler, `/api` altındaki bilinmeyenler dahil, düz metin 404 alır.
 - Sayfa her açılışta sunucuya yeniden sorulur, değişmediyse 304 döner. Adında hash olan dosyalar tarayıcıda bir yıl saklanır.
 - `/api/config` 5 saniye içinde cevap vermezse veya cevap bozuksa sayfa bunu söyler ve "Yeniden dene" düğmesi gösterir.
 - İmajda sayfa dosyaları yoksa API başlamaz, log'a `web page missing` yazar.
 
 ### Kampanya metni üretme
 
-`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner. Başka bir sitenin sayfasından gelen istek 403 alır.
+`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner. Baştaki ve sondaki boşluklar sayılmaz, emoji 1 karakterdir. Başka bir sitenin sayfasından gelen istek 403 alır.
 
 ```sh
 curl -N http://localhost:8080/api/generate -d '{"brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır."}'
@@ -117,7 +121,7 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 | `text` | Bir alanın taslağına eklenecek parça |
 | `reset` | Taslak silinmeli, yeniden deneniyor; nedeni içinde |
 | `content` | Doğrulanmış son metinler, uyarılar ve kaydedilen kampanyanın kimliği (`campaign_id`, `version_id`). Taslağın yerine geçer |
-| `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir |
+| `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir, biçimi `/api/config` ile aynıdır |
 
 Son olay her zaman `content` veya `error`'dur; ikisi de gelmeden biten akış bağlantının koptuğunu gösterir.
 
@@ -130,7 +134,7 @@ curl http://localhost:8080/api/config
 | Alan | Anlamı |
 |---|---|
 | `model` | `mock` veya Claude modelinin adı |
-| `examples` | Mock'un tanıdığı brief'ler; Claude çalışıyorsa boş liste |
+| `examples` | Mock'un tanıdığı brief'ler, `{"brief": "...", "unsupported": false}` biçiminde. `unsupported` `true` ise brief desteklenmeyen bir istek içerir ve bilerek hata verir. Claude çalışıyorsa boş liste |
 
 ### Kampanya önizlemesi
 

@@ -196,7 +196,7 @@ func TestConsentChangeDuringGeneration(t *testing.T) {
 		}
 		var shown segmentEvent
 		var end string
-		g.Run(t.Context(), llm.Examples()[0], func(name string, data any) {
+		g.Run(t.Context(), llm.Examples()[0].Brief, func(name string, data any) {
 			end = name
 			if name != "segment" {
 				return

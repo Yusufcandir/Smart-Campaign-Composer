@@ -12,6 +12,8 @@ RUN go mod download
 # Yalnızca Go kaynakları: arayüz değişince Go yeniden derlenmez
 COPY cmd ./cmd
 COPY internal ./internal
+# Go testleri sayfanın örnek cevaplarını gerçek cevaplarla karşılaştırır
+COPY web/src/testdata ./web/src/testdata
 RUN CGO_ENABLED=0 go build -o /out/ ./cmd/...
 
 FROM alpine:3.25.1

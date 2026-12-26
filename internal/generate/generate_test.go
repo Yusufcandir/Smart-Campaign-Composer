@@ -432,7 +432,8 @@ func TestMockExamplesWithSeed(t *testing.T) {
 	}
 
 	wantLast := []string{"content", "content", "content", "error", "content"}
-	for i, example := range llm.Examples() {
+	for i, e := range llm.Examples() {
+		example := e.Brief
 		var events []event
 		g.Run(t.Context(), example, func(name string, data any) { events = append(events, event{name, data}) })
 		if got := events[len(events)-1].name; got != wantLast[i] {
