@@ -186,7 +186,7 @@ Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karş�
 | 429 | Bütün kanal bekler | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
 
-**Henüz yok:** 429'da kanalı durdurma ve `Retry-After`'a uyma. Bugün 429 alan mesaj 5 saniye sonra tekrar denenir, kanaldaki diğer mesajlar beklemez.
+**Henüz yok:** 429'da kanalı durdurma. `Retry-After` okunur ve süresi hesaplanır, ama henüz uygulanmaz. Bugün 429 alan mesaj 5 saniye sonra tekrar denenir, kanaldaki diğer mesajlar beklemez.
 
 ### Deneme sınırı ve beklemeler
 
@@ -256,11 +256,20 @@ Tek bir HTTP isteğinin sonucu:
 
 | `Retry-After` | Bekleme |
 |---|---|
-| Saniye | O kadar |
-| HTTP tarihi | Yanıtın `Date` header'ına göre fark + 1 sn. `Date` yoksa kendi saatimize göre |
-| Yok veya geçersiz (`abc`, negatif, ondalıklı) | 5 sn, log'a uyarı |
+| Saniye, yalnızca rakam (baştaki ve sondaki boşluk sayılmaz) | O kadar |
+| HTTP tarihi, üç biçimi de | Yanıtın `Date` header'ına göre fark + 1 sn. `Date` yoksa veya bozuksa kendi saatimize göre |
+| Yok veya geçersiz (`abc`, `-5`, `+5`, `5s`, `1.5`) | 5 sn, log'a uyarı |
 | Geçmiş tarih veya `0` | 1 sn, sıkı döngüyü önlemek için |
-| 24 saatten uzun | 24 saat, bozuk bir header kanalı süresiz kilitlemesin |
+| 24 saatten uzun, tamsayıya sığmayan sayı dahil | 24 saat, bozuk bir header kanalı süresiz kilitlemesin |
+| Birden fazla kez gelmiş | En uzunu; geçersiz olan 5 sn sayılır ve uyarı yazılır |
+
+**Birden fazla header'da neden en uzunu:** Hangisinin doğru olduğu bilinemez; en uzunu beklemek hiçbirinin istediğinden erken dönmez. Alternatif ilkini almaktı, araya giren bir proxy'nin eklediği kısa süreye uyulabilirdi. **Bedel:** Yanlış olan uzunsa boşuna beklenir, en çok 24 saat.
+
+**Neden 1 sn pay:** HTTP tarihinde saniyenin kesri yoktur. Pay olmasa hesaplanan süre istenenden 1 saniyeye kadar kısa çıkabilirdi.
+
+**Uyarıda ne yazılır:** Yalnızca `missing` veya `invalid`, header'ın değeri yazılmaz. Diğer worker hataları gibi 30 saniyede en fazla bir satırdır.
+
+**Yalnızca 429'da okunur:** 503 de `Retry-After` taşıyabilir, ama orada okunmaz ve artan bekleme kalır. 429 mesajın alınmadığını kesin söyler; 503 belirsizdir, hak düşürür ve 5xx ile aynı yoldan gider. **Bedel:** Provider 503'te daha uzun bir süre isterse ondan önce tekrar denenebilir.
 
 ## 9. Onay, görülen versiyona bağlıdır
 

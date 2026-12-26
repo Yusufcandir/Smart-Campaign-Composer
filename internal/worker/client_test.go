@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -180,6 +181,7 @@ func TestStatusCodes(t *testing.T) {
 	c, _ := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		received.Add(1)
 		w.Header().Set("Location", "/baska")
+		w.Header().Set("Retry-After", "7") // yalnızca 429'da okunur, 503'te de değil
 		w.WriteHeader(int(status.Load()))
 	}))
 	codes := map[int]Outcome{
@@ -189,10 +191,116 @@ func TestStatusCodes(t *testing.T) {
 	}
 	for code, want := range codes {
 		status.Store(int32(code))
-		expect(t, c.Send(sms("a")), want, fmt.Sprintf("http_%d", code))
+		r := c.Send(sms("a"))
+		expect(t, r, want, fmt.Sprintf("http_%d", code))
+		if r.RetryAfter != 0 || r.RetryAfterError != "" {
+			t.Errorf("%d: Retry-After okundu: %+v", code, r)
+		}
 	}
 	if n := received.Load(); int(n) != len(codes) {
 		t.Errorf("%d denemede %d istek geldi", len(codes), n)
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	const day = 24 * time.Hour
+	date := "Sat, 26 Dec 2026 10:00:00 GMT"
+	now := time.Date(2026, 12, 26, 12, 0, 0, 500e6, time.UTC) // bizim saat 2 saat ileri
+	tests := []struct {
+		name    string
+		values  []string
+		date    string // yanıtın Date header'ı
+		want    time.Duration
+		problem string
+	}{
+		{"saniye", []string{"7"}, date, 7 * time.Second, ""},
+		{"saniye, Date yok", []string{"7"}, "", 7 * time.Second, ""},
+		{"boşluklu saniye", []string{" \t7 "}, date, 7 * time.Second, ""},
+		{"baştaki sıfırlar", []string{"007"}, date, 7 * time.Second, ""},
+		{"tarih", []string{"Sat, 26 Dec 2026 10:00:10 GMT"}, date, 11 * time.Second, ""},
+		{"tarih, RFC 850", []string{"Saturday, 26-Dec-26 10:00:10 GMT"}, date, 11 * time.Second, ""},
+		{"tarih, asctime", []string{"Sat Dec 26 10:00:10 2026"}, date, 11 * time.Second, ""},
+		{"boşluklu tarih", []string{" Sat, 26 Dec 2026 10:00:10 GMT "}, date, 11 * time.Second, ""},
+		{"Date de RFC 850", []string{"Sat, 26 Dec 2026 10:00:10 GMT"}, "Saturday, 26-Dec-26 10:00:00 GMT", 11 * time.Second, ""},
+		{"Date yok, bizim saat", []string{"Sat, 26 Dec 2026 12:00:10 GMT"}, "", 10500 * time.Millisecond, ""},
+		{"Date bozuk, bizim saat", []string{"Sat, 26 Dec 2026 12:00:10 GMT"}, "dün", 10500 * time.Millisecond, ""},
+		{"yok", nil, date, 5 * time.Second, "missing"},
+		{"boş", []string{""}, date, 5 * time.Second, "invalid"},
+		{"metin", []string{"abc"}, date, 5 * time.Second, "invalid"},
+		{"negatif", []string{"-5"}, date, 5 * time.Second, "invalid"},
+		{"artı işaretli", []string{"+5"}, date, 5 * time.Second, "invalid"},
+		{"birimli", []string{"5s"}, date, 5 * time.Second, "invalid"},
+		{"ondalıklı", []string{"1.5"}, date, 5 * time.Second, "invalid"},
+		{"arada boşluk", []string{"1 5"}, date, 5 * time.Second, "invalid"},
+		{"ASCII olmayan rakam", []string{"٧"}, date, 5 * time.Second, "invalid"},
+		{"olmayan tarih", []string{"Sat, 32 Dec 2026 10:00:10 GMT"}, date, 5 * time.Second, "invalid"},
+		{"sıfır", []string{"0"}, date, time.Second, ""},
+		{"geçmiş tarih", []string{"Sat, 26 Dec 2026 09:00:00 GMT"}, date, time.Second, ""},
+		{"çok eski tarih", []string{"Mon, 01 Jan 0001 00:00:00 GMT"}, date, time.Second, ""},
+		{"şu an", []string{date}, date, time.Second, ""},
+		{"24 saat", []string{"86400"}, date, day, ""},
+		{"24 saatten uzun", []string{"86401"}, date, day, ""},
+		{"Duration'a sığmayan saniye", []string{"9223372037"}, date, day, ""},
+		{"int64'e sığmayan", []string{"9223372036854775808"}, date, day, ""},
+		{"uint64'e sığmayan", []string{"99999999999999999999999"}, date, day, ""},
+		{"24 saatten uzak tarih", []string{"Sun, 27 Dec 2026 10:00:00 GMT"}, date, day, ""},
+		{"çok uzak tarih", []string{"Fri, 31 Dec 9999 23:59:59 GMT"}, date, day, ""},
+		{"iki kez, uzunu sonda", []string{"2", "9"}, date, 9 * time.Second, ""},
+		{"iki kez, uzunu başta", []string{"9", "2"}, date, 9 * time.Second, ""},
+		{"saniye ve tarih", []string{"2", "Sat, 26 Dec 2026 10:00:10 GMT"}, date, 11 * time.Second, ""},
+		{"biri bozuk", []string{"abc", "9"}, date, 9 * time.Second, "invalid"},
+		{"biri bozuk, diğeri kısa", []string{"2", "abc"}, date, 5 * time.Second, "invalid"},
+	}
+	for _, tt := range tests {
+		h := http.Header{}
+		for _, v := range tt.values {
+			h.Add("Retry-After", v)
+		}
+		if tt.date != "" {
+			h.Set("Date", tt.date)
+		}
+		if got, problem := retryAfter(h, now); got != tt.want || problem != tt.problem {
+			t.Errorf("%s = %s %q, beklenen %s %q", tt.name, got, problem, tt.want, tt.problem)
+		}
+	}
+}
+
+// Mock provider'ın kendi ürettiği saniye ve tarihle: hesaplanan süre istenenden kısa çıkmaz.
+func TestRetryAfterFromProvider(t *testing.T) {
+	random := provider.Random(provider.Rates{Throttle: 1})
+	var asked string
+	p := provider.New(func() provider.Behavior {
+		b := random()
+		asked = b.RetryAfter
+		return b
+	})
+	mux := http.NewServeMux()
+	p.Register(mux)
+	c, _ := serve(t, mux)
+	seconds, dates := 0, 0
+	for range 6 {
+		r := c.Send(sms("a"))
+		received := time.Now()
+		expect(t, r, Throttled, "http_429")
+		if n, err := strconv.Atoi(asked); err == nil {
+			seconds++
+			if r.RetryAfter != time.Duration(n)*time.Second {
+				t.Errorf("%q = %s", asked, r.RetryAfter)
+			}
+			continue
+		}
+		dates++
+		at, err := http.ParseTime(asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Provider 1-2 saniye ister; tarih yuvarlanınca ve pay eklenince en çok 4 saniye olur.
+		if received.Add(r.RetryAfter).Before(at) || r.RetryAfter > 4*time.Second {
+			t.Errorf("%q = %s, alındığı an %s", asked, r.RetryAfter, received.UTC())
+		}
+	}
+	if seconds == 0 || dates == 0 {
+		t.Errorf("%d saniye, %d tarih geldi", seconds, dates)
 	}
 }
 

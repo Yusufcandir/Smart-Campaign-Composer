@@ -166,7 +166,7 @@ func TestFinish(t *testing.T) {
 			if err := pool.QueryRow(t.Context(), `SELECT slot_no FROM rate_slots WHERE message_id = $1`, d.ID).Scan(&slot); err != nil {
 				t.Fatal(err)
 			}
-			finish(t, q, d, Result{tt.outcome, "p1", "tür"})
+			finish(t, q, d, Result{Outcome: tt.outcome, ProviderID: "p1", Error: "tür"})
 			r := message(t, pool, d.ID)
 			if r.Status != tt.status || r.Attempts != tt.attempts || r.Maybe != tt.maybe || r.Finished != (tt.status != "pending") || r.Error != "tür" || r.ClaimNo != 1 {
 				t.Errorf("mesaj = %+v", r)

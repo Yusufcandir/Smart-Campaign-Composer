@@ -16,6 +16,9 @@ import (
 const (
 	maxConns     = 200     // iki kanalın aynı anda yoldaki istekleri
 	maxReplySize = 4 << 10 // provider kimliği için fazlasıyla yeter
+
+	noRetryAfter  = 5 * time.Second // header yok veya geçersiz
+	maxRetryAfter = 24 * time.Hour  // bozuk bir header kanalı süresiz kilitlemesin
 )
 
 // Client mesajı provider'a gönderir. Tekrar denemez, buna kuyruk karar verir.
@@ -78,10 +81,47 @@ func (c *Client) Send(d Delivery) Result {
 	switch {
 	case res.StatusCode == http.StatusTooManyRequests:
 		r.Outcome = Throttled
+		r.RetryAfter, r.RetryAfterError = retryAfter(res.Header, time.Now())
 	case res.StatusCode/100 == 4:
 		r.Outcome = Rejected
 	}
 	return r
+}
+
+// retryAfter 429 yanıtındaki beklemeyi okur; 1 saniye ile 24 saat arasındadır. Header birden fazla
+// gelirse en uzunu geçerlidir, provider'ın istediğinden erken dönülmez.
+func retryAfter(h http.Header, now time.Time) (wait time.Duration, problem string) {
+	values := h.Values("Retry-After")
+	if len(values) == 0 {
+		return noRetryAfter, "missing"
+	}
+	// Farkı provider'ın kendi saatiyle almak, saatlerimizin farklı olmasından etkilenmez.
+	if date, err := http.ParseTime(h.Get("Date")); err == nil {
+		now = date
+	}
+	for _, v := range values {
+		w, ok := parseRetryAfter(v, now)
+		if !ok {
+			w, problem = noRetryAfter, "invalid"
+		}
+		wait = max(wait, w)
+	}
+	return wait, problem
+}
+
+func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v != "" && strings.Trim(v, "0123456789") == "" {
+		// Yalnızca rakam olduğu için tek hata sığmamasıdır; o zaman n en büyük değerdir.
+		n, _ := strconv.ParseUint(v, 10, 64)
+		return time.Duration(min(max(n, 1), uint64(maxRetryAfter/time.Second))) * time.Second, true
+	}
+	at, err := http.ParseTime(v)
+	if err != nil {
+		return 0, false
+	}
+	// HTTP tarihinde saniyenin kesri yoktur, 1 saniye pay eklenir. Taşmasın diye önce sınırlanır.
+	return min(max(min(at.Sub(now), maxRetryAfter)+time.Second, time.Second), maxRetryAfter), true
 }
 
 // providerID yanıt okunamazsa boş döner; mesaj yine de gitmiştir. PostgreSQL metinde sıfır baytı

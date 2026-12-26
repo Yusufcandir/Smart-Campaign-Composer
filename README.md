@@ -200,7 +200,7 @@ Worker mesajları kuyruktan alır, provider'a gönderir ve sonucu yazar. SMS ve 
 - **Worker durdurulursa:** Yeni mesaj almaz, yoldaki isteklerin sonucunu yazıp kapanır. En kötü durumda 8 saniye sürer.
 - **Veritabanı veya provider kapanırsa:** Worker çalışmayı sürdürür, geri gelince devam eder. Aynı hata log'a 30 saniyede en fazla bir satır yazılır.
 
-**Henüz yok:** 429 gelince kanalı durdurma. Provider'ın `Retry-After` süresine de uyulmaz.
+**Henüz yok:** 429 gelince kanalı durdurma. Provider'ın `Retry-After` süresi okunur ama henüz uygulanmaz; 429 alan mesaj her durumda 5 saniye bekler.
 
 #### Üç worker ile deneme
 

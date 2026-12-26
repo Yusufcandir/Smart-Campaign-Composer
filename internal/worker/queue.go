@@ -58,6 +58,10 @@ type Result struct {
 	Outcome    Outcome
 	ProviderID string
 	Error      string
+	// Yalnızca 429'da: provider'ın istediği bekleme. Henüz uygulanmaz.
+	RetryAfter time.Duration
+	// Retry-After neden kullanılamadı: "missing" veya "invalid". Header'ın değerini içermez.
+	RetryAfterError string
 }
 
 // Queue veritabanındaki kuyruktur. Birden fazla worker aynı anda kullanabilir: Claim ve Cleanup

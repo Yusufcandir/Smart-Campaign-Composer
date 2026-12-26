@@ -305,3 +305,31 @@ func TestRepeatedErrorsAreLoggedOnce(t *testing.T) {
 		t.Errorf("claim satırları = %v", got)
 	}
 }
+
+// Bozuk Retry-After ayrı bir satırdır; değeri yazılmaz, her 429 için de tekrarlanmaz.
+func TestBadRetryAfterIsLoggedOnce(t *testing.T) {
+	var out bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	defer slog.SetDefault(old)
+	pool, _ := setup(t, 20)
+	c, _ := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/sms") {
+			w.Header().Set("Retry-After", "gizli-deger")
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	stop := start(t, pool, c.url, 1)
+	wait(t, 10*time.Second, "429 yazılmadı", func() bool {
+		return count(t, pool, `messages WHERE last_error = 'http_429'`) == 40
+	})
+	stop()
+	for _, want := range []string{"step=retry_after error=invalid", "step=retry_after error=missing"} {
+		if n := strings.Count(out.String(), want); n != 1 {
+			t.Errorf("%q %d kez yazıldı", want, n)
+		}
+	}
+	if strings.Contains(out.String(), "gizli") {
+		t.Errorf("header'ın değeri log'da:\n%s", out.String())
+	}
+}

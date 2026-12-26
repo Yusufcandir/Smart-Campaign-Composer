@@ -46,6 +46,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, providerURL string) {
 							if r = c.Send(d); r.Outcome != Sent {
 								errs.add("send", r.Error)
 							}
+							if r.RetryAfterError != "" {
+								errs.add("retry_after", r.RetryAfterError)
+							}
 						}
 						if err := q.Finish(ctx, d, r); err != nil {
 							errs.add("finish", campaign.ErrorKind(err))
