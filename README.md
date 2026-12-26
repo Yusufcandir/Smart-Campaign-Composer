@@ -2,15 +2,17 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüz henüz yok.** Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzün yalnızca iskeleti var:** sayfa açılıyor ve mock LLM çalışıyorsa uyarı gösteriyor; brief yazma, önizleme, düzenleme ve onay şimdilik yalnızca API ile yapılıyor. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
-Gereken: Docker ve Docker Compose (5.8.1 ile denendi). `.env` dosyası ve API key gerekmez.
+Gereken: Docker ve Docker Compose (5.8.1 ile denendi). Node, Go, `.env` dosyası ve API key gerekmez. İlk derleme imajları ve paketleri indirmek için internet ister.
 
 ```sh
 docker compose up --build
 ```
+
+Sayfa: <http://localhost:8080>
 
 Kontrol:
 
@@ -72,19 +74,26 @@ docker compose up --build
 make test
 ```
 
-Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağırmaz, sahte bir sunucu kullanır. Testler container içinde, uygulamadan ayrı ve geçici bir PostgreSQL'e karşı çalışır.
+Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağırmaz, sahte bir sunucu kullanır. Go testleri container içinde, uygulamadan ayrı ve geçici bir PostgreSQL'e karşı çalışır. Arayüzün tip kontrolü ve testleri ayrı bir Node container'ında çalışır. Biri kalırsa `make test` durur ve hata koduyla biter.
 
 ## Mimari
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | `GET /api/config`, `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | Arayüz (`/` ve `/campaigns/{id}`), `GET /api/config`, `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
 
-Go servisleri tek imajı paylaşır.
+Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj kurulurken derlenir; imajda yalnızca derlenmiş dosyalar vardır, Node yoktur.
+
+### Sayfa
+
+- `/` ve `/campaigns/{id}` aynı sayfayı açar. Başka adresler, `/api` altındaki bilinmeyenler dahil, düz metin 404 alır.
+- Sayfa her açılışta sunucuya yeniden sorulur, değişmediyse 304 döner. Adında hash olan dosyalar tarayıcıda bir yıl saklanır.
+- `/api/config` 5 saniye içinde cevap vermezse veya cevap bozuksa sayfa bunu söyler ve "Yeniden dene" düğmesi gösterir.
+- İmajda sayfa dosyaları yoksa API başlamaz, log'a `web page missing` yazar.
 
 ### Kampanya metni üretme
 

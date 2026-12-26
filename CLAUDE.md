@@ -4,16 +4,18 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 
 ## Komutlar
 
-- `docker compose up --build`: uygulamayı başlatır, API `http://localhost:8080`
-- `make test`: `go vet` ve bütün testleri race detector ile Docker içinde çalıştırır
+- `docker compose up --build`: uygulamayı başlatır; sayfa ve API `http://localhost:8080`
+- `make test`: arayüzün tip kontrolünü ve testlerini, sonra `go vet` ve bütün Go testlerini race detector ile Docker içinde çalıştırır
 - `docker compose down -v`: uygulamayı durdurur ve veritabanını siler
 
-`make` yoksa `Makefile` içindeki dört `docker compose` komutu sırayla çalıştırılır.
+`make` yoksa `Makefile` içindeki beş `docker compose` komutu sırayla çalıştırılır.
 
 ## Yapı
 
 - `cmd/api`, `cmd/worker`, `cmd/provider`: her servisin giriş noktası
+- `cmd/api/page.go`: derlenmiş arayüzü verir; adresler, saklama süreleri ve Content-Security-Policy
 - `cmd/setup`: şemayı ve seed'i kurup çıkar
+- `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
 - `internal/segment`: LLM'in kitle kuralını doğrulama, okunur cümle ve alıcı sorgusu. Sorgu metni sabittir, içine değer eklenmez
@@ -37,6 +39,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `ai-sessions/raw/` commit edilmez, maskelenmemiş kayıtlar oradadır.
 - Şema değişikliği `internal/db/migrations` altında yeni numaralı dosyadır; commit edilmiş migration değiştirilmez.
 - İmaj sürümleri tam yazılır, `latest` kullanılmaz.
+- Arayüzde paket sürümleri `package.json`'da tam yazılır; paket değişince `package-lock.json` da Node container'ında yenilenip commit edilir. `v-html` ve satır içi script kullanılmaz.
 - İmaja yeni bir kaynak klasörü girecekse `.dockerignore` izin listesine eklenir.
 - Testler Docker dışında araç ve API key istemez. Gerçek Claude'a isteği yalnızca geliştirici atar.
 - Loga brief, üretilen metin, key ve LLM hata metni yazılmaz; hatanın yalnızca türü yazılır.

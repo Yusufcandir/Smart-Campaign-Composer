@@ -49,7 +49,7 @@ func TestConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			routes(none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none).
+			routes(&page{}, none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none).
 				ServeHTTP(rec, httptest.NewRequest("GET", "/api/config", nil))
 			var got map[string]any // bilinmeyen bir alan eklenirse de görülsün
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
@@ -90,7 +90,7 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
-			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
+			handler := routes(&page{}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
 				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {

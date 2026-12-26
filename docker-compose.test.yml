@@ -24,3 +24,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Tip kontrolü ve arayüz testleri. Derleme imaj kurulurken yapılır, bozuksa build kalır.
+  web-test:
+    build:
+      context: .
+      target: web
+    command: npm test

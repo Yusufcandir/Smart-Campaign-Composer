@@ -1,6 +1,11 @@
-# İmaja yalnızca Go kaynakları girer; .env ve oturum kayıtları giremez
+# İmaja yalnızca Go ve arayüz kaynakları girer; .env ve oturum kayıtları giremez
 *
 !go.mod
 !go.sum
 !cmd
 !internal
+!web
+
+# Bilgisayarda oluşmuş olabilir, imaj kendisi üretir
+web/node_modules
+web/dist

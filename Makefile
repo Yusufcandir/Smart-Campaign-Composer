@@ -6,5 +6,6 @@ COMPOSE_TEST = docker compose -p campaign-test -f docker-compose.test.yml
 test:
 	$(COMPOSE_TEST) down -v
 	$(COMPOSE_TEST) build
+	$(COMPOSE_TEST) run --rm web-test
 	$(COMPOSE_TEST) run --rm test
 	$(COMPOSE_TEST) down -v

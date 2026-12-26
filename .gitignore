@@ -8,3 +8,7 @@ case.md
 
 # Maskelenmemiş ham oturum kayıtları; maskelenmiş kopyalar ai-sessions/ altına konur
 ai-sessions/raw/
+
+# Arayüzün paketleri ve derleme çıktısı; Docker içinde üretilir
+web/node_modules/
+web/dist/

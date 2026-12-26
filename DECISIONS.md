@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Arayüz henüz yazılmadı. Çalışan kısım, onun için API'ye eklenenlerdir (ilk iki alt başlık). Kalanı onaylanmış kararlardır.
+**Durum:** Çalışan kısım; API'ye eklenen bilgiler, sayfanın servis edilmesi, tip kontrolü, testler ve mock uyarısıdır. Brief, önizleme, düzenleme ve onay ekranları henüz yazılmadı; onlarla ilgili başlıklar onaylanmış kararlardır.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -807,11 +807,41 @@ Docker'da ayrı bir Node aşaması sayfayı derler, dosyalar imaja kopyalanır v
 
 **Alternatifler:** Ayrı bir nginx container'ı; API'ye proxy, akışı biriktirmeyen ayar ve bir servis daha isterdi. Dosyaları Go binary'sine gömmek; Go testleri Node derlemesini beklerdi.
 
-**Bedel:** Arayüz değişince API de yeniden başlar.
+**Bedel:** Arayüz değişince API de yeniden başlar. İlk derleme Node imajını ve paketleri de indirir.
+
+Go derlemesi yalnızca Go kaynaklarını kopyalar, Go testlerinin imajı Node aşamasını beklemez. Son imajda Node yoktur.
+
+### Sayfa dosyaları eksikse API başlamaz
+
+**Neden:** Bu ancak bozuk bir imajda olur. API başlasaydı health check sağlıklı derdi ama pazarlamacı 404 görürdü.
+
+**Alternatif:** API'yi sayfasız çalıştırmak. Yalnızca `curl` kullanan etkilenmezdi, ama hata ancak sayfa açılınca fark edilirdi.
+
+**Bedel:** Sayfa bozuksa API de kullanılamaz. Worker bundan etkilenmez, onaylanmış mesajları göndermeyi sürdürür.
+
+### Tarayıcıda saklama
+
+`index.html` `no-cache` ile gider: tarayıcı saklar ama her açılışta sorar. Adında içeriğinin hash'i olan dosyalar bir yıl saklanır; içerik değişince adı da değişir.
+
+Sayfanın değişip değişmediğine tarihle değil içeriğin özetiyle (`ETag`) bakılır. **Neden:** Eski bir imaja dönülünce dosya tarihi geriye gider; tarih karşılaştırılsaydı tarayıcı yeni sayfada kalırdı.
+
+**Bedel:** Güncelleme sırasında açık olan sayfa, yenilenene kadar eski hâliyle çalışır.
+
+### Content-Security-Policy
+
+Yalnızca kendi script, stil ve resimlerimize ve kendi API'mize izin verilir. Satır içi script çalışmaz. Sayfa başka bir sitenin iframe'ine giremez, kendisi de iframe açamaz.
+
+**Neden:** Metinleri Vue zaten HTML olarak basmaz; bu ikinci korumadır. Iframe yasağı asıl korumadır: yoksa başka bir site onay düğmesini görünmez bir çerçevede bastırabilirdi. Karar 14'teki koruma bunu yakalamaz, çünkü istek kendi sayfamızdan çıkar.
+
+**Bedel:** Dış kaynaklı yazı tipi, resim ve ölçüm script'i eklenemez.
+
+### Model bilgisi alınamazsa
+
+Sayfa 5 saniye bekler, sonra modelin bilinmediğini söyler ve yeniden denemeyi önerir. **Neden:** Uyarının sessizce görünmemesi, mock çalışırken "Claude çalışıyor" sanılmasına yol açardı. Aynı nedenle `model` alanı olmayan cevap da hata sayılır.
 
 ### Dil ve paketler: TypeScript 6.0.3
 
-**Neden:** API cevabının alanları tiplidir; yanlış yazılmış bir alan adı derlemede görülür. Tip kontrolü `make test` ile çalışacaktır.
+**Neden:** API cevabının alanları tiplidir; yanlış yazılmış bir alan adı derlemede görülür. Tip kontrolü `make test` ile çalışır.
 
 **Neden en yeni sürüm (7.1.2) değil:** `.vue` dosyalarını denetleyen `vue-tsc` 3.4.5 (en yeni sürüm) TypeScript 7 ile açılmıyor: kullandığı `typescript/lib/tsc` dosyası 7'de dışarıya kapalı (`ERR_PACKAGE_PATH_NOT_EXPORTED`). 26 Aralık 2026'da 7.1.2 ve 7.0.2 ile denendi, ikisi de aynı hatayı verdi. 6.0.3 yayındaki en yeni 6 sürümüdür ve şablondaki bilerek konmuş bir tip hatasını yakaladı.
 
@@ -821,7 +851,7 @@ Tarayıcıya giden tek paket Vue'dur. Router, durum yönetimi, CSS ve SSE kütü
 
 ### Kanal kutuları hemen kaydeder
 
-Kutuya basmak yeni bir versiyon kaydeder, gidecek mesaj sayısı onay düğmesinin yanında güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır.
+Kutuya basmak yeni bir versiyon kaydeder, gidecek mesaj sayısı onay düğmesinin yanında güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür, çünkü kaydedilemez; değiştirmek için önce kanal açılır.
 
 **Alternatif:** Seçimi metinle birlikte "Kaydet" düğmesine bırakmak. Daha az versiyon yazardı, ama düğmenin yanındaki sayı kaydedilene kadar eski kalırdı.
 
