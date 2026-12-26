@@ -2,7 +2,7 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüz henüz yok**, tekrar denemenin de bir kısmı eksik ([Gönderim](#gönderim)). Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüz henüz yok.** Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
 
 ## Kurulum
 
@@ -78,7 +78,7 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | `GET /api/config`, `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
@@ -112,7 +112,16 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 
 Son olay her zaman `content` veya `error`'dur; ikisi de gelmeden biten akış bağlantının koptuğunu gösterir.
 
-**Mock LLM** yalnızca hazır brief'lerle çalışır. Listeyi görmek için başka bir brief gönder.
+**Mock LLM** yalnızca hazır brief'lerle çalışır. Listeyi ve çalışan modeli görmek için:
+
+```sh
+curl http://localhost:8080/api/config
+```
+
+| Alan | Anlamı |
+|---|---|
+| `model` | `mock` veya Claude modelinin adı |
+| `examples` | Mock'un tanıdığı brief'ler; Claude çalışıyorsa boş liste |
 
 ### Kampanya önizlemesi
 
@@ -128,12 +137,16 @@ curl http://localhost:8080/api/campaigns/1
 | `preview` | Onaylandıysa `null`, çünkü mesajlar artık sabittir |
 | `version` | Kaydedilen metinler, kitlenin hesaplandığı an ve o andaki kişi sayısı |
 | `preview.recipients`, `messages`, `sms`, `email` | **Bugünkü** kitlede kişi ve mesaj sayısı, en uzun metin, sınırı aşan kişi, yedek hitap görecek kişi, SMS parça sayısı |
+| `version.audience` | Okunur kitle cümlesi; onaydan sonra da gelir |
+| `preview.limits` | SMS, email konusu ve email gövdesi için `limit` (karakter sınırı) ve `longest_name` (metne yerleşen en uzun ismin uzunluğu, yedek hitap dahil). Kapalı kanalda da doludur |
 | `preview.examples` | Her kanal için ilk alıcının metni, en uzun metin ve varsa yedek hitaplı metin |
 | `preview.current` | `false` ise kitle kayıttan sonra değişmiştir, önizleme yenilenmelidir |
 | `preview.warnings` | Dikkat edilmesi gerekenler |
 | `preview.blockers`, `approvable` | Kampanyanın onaylanmasına engel olan durumlar; yoksa `approvable` `true` olur. |
 
 Kampanya yoksa 404 döner. Telefon ve email adresleri cevapta bulunmaz, örnek metinlerde isim geçer.
+
+Bir metnin en uzun hâli, kaydetmeden `limits` ile hesaplanır: `{{first_name}}` dışındaki karakterler + `{{first_name}}` sayısı × `longest_name`. Karakter UTF-16 birimidir, JavaScript'in `length` değeriyle aynıdır. Kanalda mesaj alacak kimse yoksa `longest_name` 0'dır.
 
 ### Düzenleme ve yenileme
 
@@ -290,4 +303,5 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Başka sitelerden gelen istekler engellenir, ama DNS rebinding saldırısı (kötü niyetli bir alan adının bu bilgisayarı göstermesi) engellenmez.
 - Email gövdesi en fazla 10.000 karakter olabilir.
 - Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
+- Kampanyalar listelenemez; kampanyayı açmak için kimliği bilinmelidir.
 - Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

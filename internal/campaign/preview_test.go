@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
@@ -35,9 +36,10 @@ func TestPreview(t *testing.T) {
 		person(1, "Ali", "+901", "a@x"), person(2, "", "+902", ""), person(3, "Muhammed Selahaddin Can", "", "c@x"),
 	})
 	want := &preview{
-		Current: true, Approvable: true, Audience: "Şehri İstanbul olan kullanıcılar", Recipients: 3, Messages: 4,
-		SMS:   &smsPreview{Recipients: 2, Fallback: 1, length: length{MaxLength: 38}, MaxParts: 1, TotalParts: 2},
-		Email: &emailPreview{Recipients: 2, Subject: length{MaxLength: 11}, Body: length{MaxLength: 34}},
+		Current: true, Approvable: true, Recipients: 3, Messages: 4,
+		SMS:    &smsPreview{Recipients: 2, Fallback: 1, length: length{MaxLength: 38}, MaxParts: 1, TotalParts: 2},
+		Email:  &emailPreview{Recipients: 2, Subject: length{MaxLength: 11}, Body: length{MaxLength: 34}},
+		Limits: limits{SMS: message.Limit{Max: 160, Name: 18}, EmailSubject: message.Limit{Max: 80, Name: 23}, EmailBody: message.Limit{Max: 10_000, Name: 23}},
 		Examples: []example{
 			{"sms", "first", "", "Merhaba Ali, %30 ve %80"},
 			{"sms", "longest", "", "Merhaba " + fallbackName + ", %30 ve %80"},
@@ -50,6 +52,83 @@ func TestPreview(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("önizleme:\n%+v %+v %+v\nbeklenen:\n%+v %+v %+v", got, got.SMS, got.Email, want, want.SMS, want.Email)
+	}
+}
+
+// counted arayüzdeki sayacın yapacağı hesaptır.
+func counted(template string, limit message.Limit) int {
+	return message.Length(strings.ReplaceAll(template, "{{first_name}}", "")) +
+		strings.Count(template, "{{first_name}}")*limit.Name
+}
+
+// Sayaç, önizlemenin gerçek metinlerden bulduğu en uzun hâlle aynı sayıyı vermeli.
+func TestLimitsMatchLongestText(t *testing.T) {
+	long := strings.Repeat("ş", 41)
+	audiences := map[string]struct {
+		recipients []segment.Recipient
+		sms, email int // beklenen longest_name
+	}{
+		"herkesin ismi var":             {[]segment.Recipient{person(1, "Ali", "+901", "a@x"), person(2, "Ayşe", "+902", "b@x")}, 4, 4},
+		"yedek hitap yalnızca SMS'te":   {[]segment.Recipient{person(1, "", "+901", ""), person(2, "Ali", "", "b@x")}, 18, 3},
+		"yedek hitap isimden kısa":      {[]segment.Recipient{person(1, " ", "+901", "a@x"), person(2, long, "+902", "")}, 41, 18},
+		"50 karakterden uzun isim":      {[]segment.Recipient{person(1, strings.Repeat("a", 51), "+901", "a@x")}, 18, 18},
+		"boşluklar yerleşirken silinir": {[]segment.Recipient{person(1, "  Ali   Can ", "+901", "a@x")}, 7, 7},
+		"emoji iki sayılır":             {[]segment.Recipient{person(1, "Ali😀", "+901", "a@x")}, 5, 5},
+	}
+	texts := map[string]string{
+		"isim geçmiyor": "Yeni sezon ₺ 😀",
+		"bir kez":       "Merhaba {{first_name}}, hoş geldin",
+		"iki kez":       "{{first_name}}, bu senin için {{first_name}}!",
+		"yalnızca isim": "{{first_name}}",
+	}
+	for audience, a := range audiences {
+		for name, text := range texts {
+			t.Run(audience+"/"+name, func(t *testing.T) {
+				p := at(t, version{smsEnabled: true, sms: text, emailEnabled: true, emailSubject: text, emailBody: text}, a.recipients)
+				if p.Limits.SMS.Name != a.sms || p.Limits.EmailSubject.Name != a.email || p.Limits.EmailBody.Name != a.email {
+					t.Errorf("limits = %+v, beklenen SMS %d, email %d", p.Limits, a.sms, a.email)
+				}
+				for _, c := range []struct {
+					field     string
+					got, want int
+				}{
+					{"SMS", counted(text, p.Limits.SMS), p.SMS.MaxLength},
+					{"konu", counted(text, p.Limits.EmailSubject), p.Email.Subject.MaxLength},
+					{"gövde", counted(text, p.Limits.EmailBody), p.Email.Body.MaxLength},
+				} {
+					if c.got != c.want {
+						t.Errorf("%s: sayaç %d, en uzun metin %d", c.field, c.got, c.want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Kapalı kanalın sayacı, kanal açılınca görülecek sayının aynısıdır.
+func TestClosedChannelHasSameLimits(t *testing.T) {
+	recipients := []segment.Recipient{person(1, "", "+901", ""), person(2, "Abdurrahman Muhammed Selahaddin", "", "b@x"), person(3, "Ali", "+903", "c@x")}
+	v := version{sms: "Merhaba {{first_name}}", emailSubject: "{{first_name}}", emailBody: "Merhaba {{first_name}}"}
+	v.smsEnabled, v.emailEnabled = true, true
+	open := at(t, v, recipients)
+	if open.Limits.SMS.Name != 18 || open.Limits.EmailBody.Name != 31 {
+		t.Fatalf("limits = %+v", open.Limits)
+	}
+	for name, sms := range map[string]bool{"yalnızca SMS açık": true, "yalnızca email açık": false} {
+		v.smsEnabled, v.emailEnabled = sms, !sms
+		if closed := at(t, v, recipients); closed.Limits != open.Limits {
+			t.Errorf("%s: %+v, ikisi açıkken %+v", name, closed.Limits, open.Limits)
+		}
+	}
+}
+
+// Yeni alanlardan isim sızmamalı. İsim yalnızca örnek metinlerde geçer.
+func TestLimitsContainOnlyNumbers(t *testing.T) {
+	v := version{smsEnabled: true, sms: "a", emailEnabled: true, emailSubject: "{{first_name}}", emailBody: "b"}
+	data, err := json.Marshal(at(t, v, []segment.Recipient{person(1, "Selahaddin", "+901", "a@x")}).Limits)
+	want := `{"sms":{"limit":160,"longest_name":10},"email_subject":{"limit":80,"longest_name":10},"email_body":{"limit":10000,"longest_name":10}}`
+	if err != nil || string(data) != want {
+		t.Errorf("limits = %s, hata %v", data, err)
 	}
 }
 

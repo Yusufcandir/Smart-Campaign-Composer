@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net"
 	"net/http"
@@ -54,7 +55,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), generate.Handler(ctx, generator),
+	return service.Serve(ctx, ln, routes(service.Health(pool.Ping), config(client, model), generate.Handler(ctx, generator),
 		campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool)))
 }
 
@@ -71,11 +72,29 @@ func newLLM(key, model string) (client llm.Client, name string) {
 	return llm.NewClaude(key, model), model
 }
 
+// config sayfaya üretimden önce hangi modelin çalıştığını ve mock ise tanıdığı brief'leri söyler.
+// Key buraya hiç verilmez, cevaba da giremez.
+func config(client llm.Client, model string) http.HandlerFunc {
+	examples := []string{}
+	if _, mock := client.(llm.Mock); mock {
+		examples = llm.Examples()
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(struct {
+			Model    string   `json:"model"`
+			Examples []string `json:"examples"`
+		}{model, examples})
+	}
+}
+
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(health, generate, getCampaign, editCampaign, approveCampaign http.HandlerFunc) http.Handler {
+func routes(health, config, generate, getCampaign, editCampaign, approveCampaign http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /api/config", config)
 	mux.HandleFunc("POST /api/generate", generate)
 	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/versions", editCampaign)

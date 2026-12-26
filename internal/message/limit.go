@@ -3,10 +3,10 @@ package message
 import "strings"
 
 // Limit bir alanın gerçek kitledeki uzunluk sınırıdır. Yalnızca sayı içerir,
-// bu yüzden modele kullanıcı verisi vermeden söylenebilir.
+// bu yüzden modele ve tarayıcıya isim vermeden söylenebilir.
 type Limit struct {
-	Max  int // isim yerleştirildikten sonraki sınır, UTF-16 birimi
-	Name int // kitlede görünen en uzun isim; isim görmeyen kişi varsa yedek hitap da dahil
+	Max  int `json:"limit"`        // isim yerleştirildikten sonraki sınır, UTF-16 birimi
+	Name int `json:"longest_name"` // kitlede görünen en uzun isim; isim görmeyen kişi varsa yedek hitap da dahil
 }
 
 // Limit sınırı bu isimlere göre hesaplar.

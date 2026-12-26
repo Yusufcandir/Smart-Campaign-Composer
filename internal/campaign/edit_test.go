@@ -137,6 +137,7 @@ func TestClosedChannelKeepsText(t *testing.T) {
 		t.Errorf("yalnızca SMS: %+v", c.Preview)
 	}
 	base = c.Version.ID
+	closed := c.Preview.Limits // email kapalıyken de dolu
 
 	// Yeniden açılırken metin denetlenir, geçersizse versiyon oluşmaz.
 	e := wantError(t, post(pool, id, request(base, "null", `{"subject": "a\nb", "body": "{{ad}}"}`)), 422, "invalid_content")
@@ -149,6 +150,14 @@ func TestClosedChannelKeepsText(t *testing.T) {
 	c = decode[campaignResponse](t, post(pool, id, request(base, "null", newEmail)), 201)
 	if c.Version.SMS.Enabled || c.Version.SMS.Body != "Selam {{first_name}}, %30" || !c.Version.Email.Enabled || c.Preview.SMS != nil || c.Preview.Messages != 2 {
 		t.Errorf("yalnızca email = %+v %+v", c.Version, c.Preview)
+	}
+
+	// Kapalıyken hesaplanan sayaç, kanal açılınca önizlemenin bulduğu sayıdır.
+	want := counted(d.EmailBody, closed.EmailBody)
+	reopened, _ := json.Marshal(emailEdit{&d.EmailSubject, &d.EmailBody})
+	c = decode[campaignResponse](t, post(pool, id, request(c.Version.ID, "null", string(reopened))), 201)
+	if c.Preview.Email.Body.MaxLength != want || c.Preview.Limits != closed {
+		t.Errorf("kapalıyken %d, açılınca %d; limits %+v, %+v", want, c.Preview.Email.Body.MaxLength, closed, c.Preview.Limits)
 	}
 }
 

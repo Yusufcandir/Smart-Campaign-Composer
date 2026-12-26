@@ -393,6 +393,8 @@ Onaylanan kampanyada `preview` `null` olur, yerine `approved` gelir.
 
 **Bedel:** Örnek metinler onaydan sonra cevapta yoktur.
 
+Kitle cümlesi `preview` içinde değil `version.audience` alanındadır, onaydan sonra da gelir. Cümle yalnızca kuraldan üretilir ve kural değişmez; bugünkü kitleye bağlı değildir.
+
 ### "Son N gün" penceresi
 
 Pencerenin başlangıcı önizleme anına (`as_of`) göre sabittir, üst sınırı yoktur. Yalnızca zaman geçtiği için kitle değişmez, ama önizlemeden sonraki alışverişler dikkate alınır.
@@ -770,3 +772,89 @@ Provider her istekte nasıl davranacağını bir fonksiyona sorar. Çalışan se
 Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek gövdesi okunmadan sayılabilir, bu yüzden bozuk ve 429 alan istekler de sınıra dahildir. Geliş anı ile sayım aynı kilit altındadır.
 
 **Bedel:** 429 alan istekler de sayıldığı için sınırı aşmayı sürdüren istemci hiç kabul edilmez. Bizim worker'ımız 429'da kanalı durdurduğundan bu duruma düşmez.
+
+## 17. Arayüz
+
+**Durum:** Arayüz henüz yazılmadı. Çalışan kısım, onun için API'ye eklenenlerdir (ilk iki alt başlık). Kalanı onaylanmış kararlardır.
+
+### Model bilgisi: `GET /api/config`
+
+Çalışan modelin adını döner; mock ise tanıdığı brief'leri de döner, Claude ise liste boştur.
+
+**Neden:** Pazarlamacı mock ile çalıştığını ve hangi brief'leri yazabileceğini üretimden önce bilmelidir. Model adı `start` olayında, liste ise yalnızca hata olayında geliyordu.
+
+**Alternatif:** Sayfanın tanınmayan bir brief gönderip listeyi hatadan alması. Key varsa bu istek ücretli bir çağrı başlatırdı.
+
+**Bedel:** Cevap sunucunun bugünkü modelini söyler. Eski bir kampanyanın hangi modelle üretildiği kayıtlı değildir.
+
+### Sayaç: `preview.limits`
+
+Metin yazılırken sayaç, isim yerleştirilmiş en uzun hâli göstermelidir. API her alanın sınırını ve kanalın en uzun ismini yalnızca sayı olarak verir, hesabı tarayıcı yapar: isim dışındaki karakterler + değişken sayısı × `longest_name`.
+
+- **En uzun isim** metne gerçekten yerleşen değerdir: fazla boşluklar silinmiştir, yedek hitap gören kişi varsa "Değerli Müşterimiz" de hesaba girer. SMS ve email'in alıcıları farklı olduğu için ayrı hesaplanır.
+- **Kapalı kanal:** Sayaç, kanal açılsaydı mesaj alacak kişilere göre hesaplanır. Böylece kanal açılınca sayı değişmez ve sınırı aşan metin açmadan önce görülür. Kapalı kanalın metni kaydedilemez, istek o kanal için yalnızca `null` alır (karar 9).
+- **Alıcısı olmayan kanal:** `longest_name` 0'dır, sayaç yalnızca isim dışındaki metni sayar. Önizlemenin `max_length` değeri ise 0'dır, çünkü gidecek metin yoktur.
+
+**Alternatif:** Her tuşta metni sunucuya gönderip uzunluğu sormak. Hesap tek yerde kalırdı, ama her tuş bütün kitleyi yeniden okuturdu.
+
+**Bedel:** Aynı hesap iki dilde yazılır. Testler `limits` ile hesaplanan sayının gerçek metinlerin en uzunuyla aynı olduğunu denetler; onay yine sunucunun hesabına bağlıdır. En uzun ismin uzunluğu tarayıcıya gider, isim gitmez.
+
+### Servis: Go API'nin içinden
+
+Docker'da ayrı bir Node aşaması sayfayı derler, dosyalar imaja kopyalanır ve API klasörden okur.
+
+**Neden:** Sayfa ve API aynı adreste olur; başka sitelerden gelen istekleri engelleyen koruma (karar 14) değişmeden çalışır.
+
+**Alternatifler:** Ayrı bir nginx container'ı; API'ye proxy, akışı biriktirmeyen ayar ve bir servis daha isterdi. Dosyaları Go binary'sine gömmek; Go testleri Node derlemesini beklerdi.
+
+**Bedel:** Arayüz değişince API de yeniden başlar.
+
+### Dil ve paketler: TypeScript 6.0.3
+
+**Neden:** API cevabının alanları tiplidir; yanlış yazılmış bir alan adı derlemede görülür. Tip kontrolü `make test` ile çalışacaktır.
+
+**Neden en yeni sürüm (7.1.2) değil:** `.vue` dosyalarını denetleyen `vue-tsc` 3.4.5 (en yeni sürüm) TypeScript 7 ile açılmıyor: kullandığı `typescript/lib/tsc` dosyası 7'de dışarıya kapalı (`ERR_PACKAGE_PATH_NOT_EXPORTED`). 26 Aralık 2026'da 7.1.2 ve 7.0.2 ile denendi, ikisi de aynı hatayı verdi. 6.0.3 yayındaki en yeni 6 sürümüdür ve şablondaki bilerek konmuş bir tip hatasını yakaladı.
+
+**Alternatif:** JavaScript. İki paket daha az isterdi, alan adı hatasını yalnızca testler yakalardı.
+
+Tarayıcıya giden tek paket Vue'dur. Router, durum yönetimi, CSS ve SSE kütüphanesi eklenmez: iki adres vardır ve akışı okumak kısa bir koddur. **Bedel:** Bunlar elle yazılır ve test edilir. Renkler, yazı boyutları ve boşluklar CSS değişkenleriyle tek dosyada tanımlanır.
+
+### Kanal kutuları hemen kaydeder
+
+Kutuya basmak yeni bir versiyon kaydeder, gidecek mesaj sayısı onay düğmesinin yanında güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır.
+
+**Alternatif:** Seçimi metinle birlikte "Kaydet" düğmesine bırakmak. Daha az versiyon yazardı, ama düğmenin yanındaki sayı kaydedilene kadar eski kalırdı.
+
+**Bedel:** Her basış bir versiyon satırı ekler.
+
+### Onayda ikinci soru yok
+
+Mesaj sayısı düğmenin üstünde yazar, gönderimin geri alınamayacağı yanındadır.
+
+**Alternatif:** Onay penceresi. Yanlış basışı azaltırdı, ama her onaya bir adım eklerdi ve düğmede yazandan yeni bir şey söylemezdi.
+
+**Bedel:** Yanlış basış geri alınamaz.
+
+### Kayıtta `stale_version`
+
+Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam edileceğini pazarlamacı seçer.
+
+**Alternatif:** Son versiyonu doğrudan yüklemek. Yazılan metin kaybolurdu.
+
+**Bedel:** Ek bir ekran durumu. İki metin birleştirilmez.
+
+### Kampanya listesi yok
+
+**Neden:** Case istemiyor; kampanya kendi adresiyle yeniden açılır.
+
+**Alternatif:** Son kampanyaların kısa listesi. Yeni bir endpoint ve ekran isterdi; gönderim durumuyla birlikte yeniden değerlendirilecek.
+
+**Bedel:** Adresi kaybeden kampanyayı bulamaz.
+
+### Gerçek tarayıcı testi yok
+
+Bileşenler `make test` içinde sahte bir tarayıcı ortamında (jsdom) sınanır; görünüm, dar ekran ve klavye elle denenir.
+
+**Alternatif:** Playwright. Gerçek düzeni ve klavyeyi sınardı, ama ayrı bir tarayıcı imajı indirir ve testleri uzatırdı.
+
+**Bedel:** Görünüm veya klavye kullanımı bozulursa `make test` bunu yakalamaz.

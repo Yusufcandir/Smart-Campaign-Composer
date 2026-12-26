@@ -111,8 +111,9 @@ func TestApproveQueuesPreviewedMessages(t *testing.T) {
 		t.Errorf("%d mesaj gönderime hazır, %v", ready, err)
 	}
 
-	// Onaydan sonra bugünkü kitle gösterilmez, cevap onay cevabıyla aynı bilgiyi taşır.
-	if c := getCampaign(t, pool, id); c.Approved == nil || *c.Approved != a || c.Preview != nil || c.Version.ID != version {
+	// Onaydan sonra bugünkü kitle gösterilmez, cevap onay cevabıyla aynı bilgiyi taşır. Kitle cümlesi kalır.
+	if c := getCampaign(t, pool, id); c.Approved == nil || *c.Approved != a || c.Preview != nil || c.Version.ID != version ||
+		c.Version.Audience != "Şehri İstanbul olan kullanıcılar" {
 		t.Errorf("GET = %+v", c)
 	}
 }

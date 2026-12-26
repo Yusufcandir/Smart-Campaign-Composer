@@ -12,12 +12,12 @@ type (
 	preview struct {
 		Current    bool          `json:"current"` // kitle versiyon kaydedildiğinden beri aynı
 		Approvable bool          `json:"approvable"`
-		Audience   string        `json:"audience"`
 		Everyone   bool          `json:"everyone"`
 		Recipients int           `json:"recipients"`
 		Messages   int           `json:"messages"`
 		SMS        *smsPreview   `json:"sms"` // kanal kapalıysa null
 		Email      *emailPreview `json:"email"`
+		Limits     limits        `json:"limits"` // kapalı kanal için de dolu
 		Examples   []example     `json:"examples"`
 		Warnings   []string      `json:"warnings"`
 		Blockers   []string      `json:"blockers"` // onayı engelleyen nedenler
@@ -34,6 +34,13 @@ type (
 		Fallback   int    `json:"fallback"`
 		Subject    length `json:"subject"`
 		Body       length `json:"body"`
+	}
+	// limits yazarken gösterilen sayaç içindir: isim dışındaki metin + değişken sayısı * longest_name.
+	// Kanal kapalıysa açılsaydı mesaj alacak kişilere göre hesaplanır.
+	limits struct {
+		SMS          message.Limit `json:"sms"`
+		EmailSubject message.Limit `json:"email_subject"`
+		EmailBody    message.Limit `json:"email_body"`
 	}
 	length struct {
 		MaxLength int `json:"max_length"`
@@ -56,10 +63,10 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 	outgoing := v.outgoing(recipients)
 	p := &preview{
 		Current:    bytes.Equal(digest(outgoing), v.hash),
-		Audience:   v.rule.Describe(),
 		Everyone:   v.rule.Everyone(),
 		Recipients: len(v.reachable(recipients)),
 		Messages:   len(outgoing),
+		Limits:     newLimits(recipients),
 		Examples:   []example{},
 		Warnings:   append([]string{}, v.segmentWarnings...),
 		Blockers:   []string{},
@@ -84,15 +91,7 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 		return result, length{message.Length(result.Longest), result.OverLimit}, nil
 	}
 
-	var smsNames, emailNames []string
-	for _, r := range v.reachable(recipients) {
-		if r.Phone != nil {
-			smsNames = append(smsNames, r.FirstName)
-		}
-		if r.Email != nil {
-			emailNames = append(emailNames, r.FirstName)
-		}
-	}
+	smsNames, emailNames := channelNames(v.reachable(recipients))
 	if v.smsEnabled {
 		sms, size, err := check(message.SMS, v.sms, smsNames)
 		if err != nil {
@@ -130,6 +129,25 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 	}
 	p.Approvable = len(p.Blockers) == 0
 	return p, nil
+}
+
+// newLimits kapalı kanalı da kapsasın diye kitlenin tamamını alır, reachable sonucunu değil.
+func newLimits(recipients []segment.Recipient) limits {
+	smsNames, emailNames := channelNames(recipients)
+	return limits{message.SMS.Limit(smsNames), message.EmailSubject.Limit(emailNames), message.EmailBody.Limit(emailNames)}
+}
+
+// channelNames her kanaldan ulaşılabilen kişilerin isimleridir.
+func channelNames(recipients []segment.Recipient) (sms, email []string) {
+	for _, r := range recipients {
+		if r.Phone != nil {
+			sms = append(sms, r.FirstName)
+		}
+		if r.Email != nil {
+			email = append(email, r.FirstName)
+		}
+	}
+	return sms, email
 }
 
 // addExamples ilk alıcının metnini, en uzun metni ve varsa yedek hitaplı metni ekler.

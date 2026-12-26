@@ -26,6 +26,7 @@ type (
 	versionResponse struct {
 		ID         int64         `json:"id"`
 		No         int           `json:"no"`
+		Audience   string        `json:"audience"` // okunur kitle cümlesi; kural değişmediği için onaydan sonra da geçerli
 		AsOf       time.Time     `json:"as_of"`
 		Recipients int           `json:"recipients"` // kaydedildiği andaki kişi sayısı
 		SMS        smsResponse   `json:"sms"`
@@ -94,7 +95,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, id int64) (*campaignResponse,
 
 func (v *version) response(approved *approvalResponse, p *preview) *campaignResponse {
 	return &campaignResponse{v.campaignID, v.brief, approved, versionResponse{
-		v.id, v.no, v.asOf.UTC(), v.recipients,
+		v.id, v.no, v.rule.Describe(), v.asOf.UTC(), v.recipients,
 		smsResponse{v.smsEnabled, v.sms}, emailResponse{v.emailEnabled, v.emailSubject, v.emailBody}}, p}
 }
 

@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
@@ -29,6 +33,41 @@ func TestNewLLM(t *testing.T) {
 	}
 }
 
+// Sayfa üretimden önce modeli ve mock'un brief'lerini öğrenir; key cevabın hiçbir yerinde yoktur.
+func TestConfig(t *testing.T) {
+	const key = "sk-ant-gizli-anahtar"
+	none := func(http.ResponseWriter, *http.Request) {}
+	tests := []struct {
+		name, key, llmModel, model string
+		examples                   []string
+	}{
+		{"mock", "", "", "mock", llm.Examples()},
+		{"mock, model seçili", " ", "claude-x", "mock", llm.Examples()},
+		{"Claude", key, "", "claude-haiku-5-5", []string{}},
+		{"Claude, model seçili", " " + key + "\n", "claude-x", "claude-x", []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			routes(none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none).
+				ServeHTTP(rec, httptest.NewRequest("GET", "/api/config", nil))
+			var got map[string]any // bilinmeyen bir alan eklenirse de görülsün
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+				t.Fatalf("durum = %d, hata %v: %s", rec.Code, err, rec.Body)
+			}
+			list, ok := got["examples"].([]any) // null değil, liste
+			same := slices.EqualFunc(list, tt.examples, func(a any, b string) bool { return a == b })
+			if len(got) != 2 || got["model"] != tt.model || !ok || !same {
+				t.Errorf("cevap = %s", rec.Body)
+			}
+			// Key'in bir parçası da, başlıklar da dahil.
+			if all := rec.Body.String() + strings.Join(slices.Concat(slices.Collect(maps.Values(rec.Header()))...), " "); strings.Contains(all, "sk-ant") || strings.Contains(all, "gizli") {
+				t.Errorf("key cevapta: %s", all)
+			}
+		})
+	}
+}
+
 func TestOtherSitesCannotGenerate(t *testing.T) {
 	tests := []struct {
 		name, method, path string
@@ -45,12 +84,13 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		{"düzenleme", "POST", "/api/campaigns/1/versions", nil, 200},
 		{"başka siteden onay", "POST", "/api/campaigns/1/approve", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
 		{"onay", "POST", "/api/campaigns/1/approve", nil, 200},
+		{"ayar okuma", "GET", "/api/config", nil, 200},
 		{"kampanya okuma", "GET", "/api/campaigns/1", nil, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
-			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
+			handler := routes(func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
 				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {

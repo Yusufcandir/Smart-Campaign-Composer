@@ -87,7 +87,7 @@ func TestSavedCampaignCanBeRead(t *testing.T) {
 	}
 
 	c := getCampaign(t, pool, campaignID)
-	want := versionResponse{versionID, 1, asOf, 2, smsResponse{true, d.SMS}, emailResponse{true, d.EmailSubject, d.EmailBody}}
+	want := versionResponse{versionID, 1, rule.Describe(), asOf, 2, smsResponse{true, d.SMS}, emailResponse{true, d.EmailSubject, d.EmailBody}}
 	if c.ID != campaignID || c.Brief != d.Brief || !reflect.DeepEqual(c.Version, want) {
 		t.Errorf("kampanya = %+v", c)
 	}
