@@ -27,8 +27,8 @@ var edgeCases = []user{
 	// İsim
 	{name: "", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
 	{name: "   ", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
-	{name: "Abdurrahman Muhammed Selahaddin Alparslan", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
 	{name: "Ayşe Nur", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
+	{name: "Abdurrahman Muhammed Selahaddin Alparslan", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
 	{name: "Işıl", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
 	{name: "Çağrı", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
 	{name: "Ali", city: "İstanbul", smsConsent: true, emailConsent: true, carts: []time.Duration{2 * day}},
