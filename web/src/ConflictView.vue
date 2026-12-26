@@ -18,6 +18,12 @@ const sides = computed(() => [
     email: props.latest.email.enabled,
   },
 ])
+const fields = [
+  { key: 'sms', channel: 'sms', label: 'SMS' },
+  { key: 'email_subject', channel: 'email', label: 'Email konusu' },
+  { key: 'email_body', channel: 'email', label: 'Email metni' },
+] as const
+const differs = (key: keyof Texts) => sides.value[0].texts[key] !== sides.value[1].texts[key]
 const channels = computed(() =>
   (['sms', 'email'] as const)
     .filter((c) => props.mine[c].enabled !== props.latest[c].enabled)
@@ -38,12 +44,10 @@ const channels = computed(() =>
     <div class="sides">
       <section v-for="side in sides" :key="side.name" class="side">
         <h3>{{ side.name }}</h3>
-        <h4>SMS{{ side.sms ? '' : ' (kapalı)' }}</h4>
-        <p :class="{ muted: !side.sms }">{{ side.texts.sms }}</p>
-        <h4>Email konusu{{ side.email ? '' : ' (kapalı)' }}</h4>
-        <p :class="{ muted: !side.email }">{{ side.texts.email_subject }}</p>
-        <h4>Email metni{{ side.email ? '' : ' (kapalı)' }}</h4>
-        <p :class="{ muted: !side.email }">{{ side.texts.email_body }}</p>
+        <template v-for="f in fields" :key="f.key">
+          <h4>{{ f.label }}{{ side[f.channel] ? '' : ' (kapalı)' }} <span v-if="differs(f.key)" class="tag warn">farklı</span></h4>
+          <p :class="{ muted: !side[f.channel] }">{{ side.texts[f.key] }}</p>
+        </template>
       </section>
     </div>
     <div class="actions">

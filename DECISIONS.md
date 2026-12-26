@@ -846,7 +846,8 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 - **Renk:** Açık gri zemin, beyaz kart. Indigo yalnızca ana işlem, bağlantı, seçili öğe ve odaktır; yeşil başarı, turuncu uyarı, kırmızı hatadır. Yeşil ve turuncunun kenarlık tonu beyaz üstünde 3,3 ve 3,2 kontrast verdiği için yazıda koyu tonları kullanılır. Ekrandaki yazıların en düşük kontrastı 4,55'tir (sınır 4,5). Koyu tema yoktur.
 - **Yazı:** Bilgisayarın kendi arayüz yazı tipi. Dışarıdan yazı tipi yüklenmez.
 - **Brief ekranı:** Ortada tek sütun; yazı alanı, sayaç ve düğme tek karttır. Üretimden önce boş önizleme gösterilmez. Üretim başlayınca hazır brief'lerin yerini sonuç alır, hata olursa geri gelirler. Dar ekranda sayfa sonuca kayar. **Bedel:** Üretim sürerken hazır brief'ler görünmez; o sırada zaten seçilemezler.
-- **Kampanya ekranı:** Solda işlemler, sağda önizleme; dar ekranda alt alta.
+- **Kampanya ekranı:** Solda başlık, durum etiketi, brief ve mesajlar; sağda kitle, kanallar ve onay. Sağdaki panel uzun sayfada görünür kalır, onay engeli düğmenin hemen üstündedir. Uyarılar soldadır, okunmadan onaya geçilmesin diye mesajlardan önce gelir.
+- **Dar ekranda onay:** Düğme, notu ve varsa engeli ekranın altına yapışık çubuktadır; kitle ve kanallar mesajların altında kalır. **Neden:** Panel mesajların altına indiği için onaya ulaşmak uzun kaydırma isterdi. Çubuk sayfanın sonunda kendi yerini kaplar, içeriği ve klavye odağını örtmez. Metin düzenlenirken yapışmaz, açık klavyeyle yer kalmaz; alçak ekranda (480 pikselden kısa) da yapışmaz. **Bedel:** Ekranın altından yaklaşık 85 piksel, engel varken daha fazlası gider ve mesaj sonuna kadar okunmadan onaylanabilir.
 - **Mesaj kutuları** metnin boyu kadardır. Telefon çerçevesi ve gelen kutusu satırı yoktur; satır, altındaki konu ve metni tekrarlıyordu. **Bedel:** Uzun bir email sayfayı uzatır, konunun gelen kutusunda nereden kesileceği görünmez.
 - **Zıplama:** Metin akarken hiçbir öğe yer değiştirmez. Durum, kitle, sınırdaki (160 karakter) SMS ve kaydırma çubuğu için yer baştan ayrılır, isim notu kutuların üstündedir; akan email'in altında bir şey yoktur. **Bedel:** Üretim sürerken kısa SMS'in altında boşluk kalır. Sebep, kitle uyarısı veya SMS ayrılan yerden uzunsa kutular bir kez kayar.
 
@@ -870,17 +871,19 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Tek kaynak API'dir.** Üretimden sonra da, yenilenince de, link açılınca da sayfa `GET /api/campaigns/{id}` cevabını gösterir. Üretimin son metni yalnızca bu cevap gelene kadar ve cevap alınamazsa ekrandadır.
 
-**Üç örnek tek kutuda.** İsmi olan ilk alıcı, en uzun metin ve ismi olmayanlar, kutunun altındaki seçimle aynı SMS ve email kutusunda gösterilir. **Neden:** Üç SMS'i alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Seçim kanal başınadır, çünkü ismi olmayan alıcı yalnızca bir kanalda olabilir. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
+**Üç örnek tek kutuda.** İsmi olan ilk alıcı, en uzun metin ve ismi olmayanlar, kutuların üstündeki seçimle aynı SMS ve email kutusunda gösterilir. **Neden:** Üç SMS'i alt alta göstermek, bir kişiye üç mesaj gidecekmiş gibi görünürdü. Etiket "En uzun isim" değil "En uzun metin"dir: kısa isimli bir kitlede en uzun metin "Değerli Müşterimiz" yazılan metindir.
+
+**Seçim iki kanal için tektir.** **Neden:** Kanal başına seçim aynı üç seçeneği iki kez gösteriyordu. İsmi olmayan alıcı yalnızca bir kanalda olabilir; o zaman diğer kanal kendi son örneğini (ismi olmayanlar, o da yoksa en uzun metin) gösterir ve hangisini gösterdiğini yazar. **Bedel:** İki kanalda farklı örnekler aynı anda seçilemez.
 
 **Alternatif:** Üç kutuyu birlikte göstermek. Hepsi bir bakışta görünürdü, ama dar ekranda altı kutu alt alta gelirdi.
 
-**Bedel:** Diğer örnekleri görmek için seçim yapılır. En uzun uzunluk ve ismi olmayan kişi sayısı bu yüzden seçimden bağımsız yazılır.
+**Bedel:** Diğer örnekleri görmek için seçim yapılır. En uzun uzunluk ve ismi olmayan kişi sayısı bu yüzden seçimden bağımsızdır; kutunun altında kapalı durur, basınca açılır. Sınırı aşan uzunluk kapalıyken de görünür.
 
 **İlk örnek, kullanılabilir ismi olan ilk kişidir.** **Neden:** Kitlenin ilk kişisinin ismi yoksa ekran "Değerli Müşterimiz" ile açılıyor, isim yerleştirme bozuk sanılıyordu. Kimsenin ismi yoksa bu örnek hiç gelmez; kutu ismi olmayanların metniyle, metinde isim geçmiyorsa en uzun metinle açılır. **Bedel:** İlk örnek listenin gerçekten ilk kişisi olmayabilir, etiketi bu yüzden "İsmi olan ilk alıcı"dır.
 
 **Bütün kullanıcıların seçildiği bir kez yazar.** API bunu `everyone` alanıyla bildirir, sayfa kitlenin yanında gösterir; `warnings` listesinde ayrıca yoktur. **Bedel:** API'yi doğrudan kullanan `everyone` alanına bakmalıdır.
 
-**Seçim ve sayılar kutunun altındadır.** Üretimden sonra yüklenince kutunun üstüne girseydi mesajı aşağı iterdi.
+**Seçimin yeri baştan ayrılır**, üretimden sonra önizleme yüklenince mesajları aşağı itmez. **Bedel:** Uyarı varsa mesajlardan önce geldiği için bir kez aşağı iter.
 
 **Hatalar:**
 
@@ -910,7 +913,7 @@ Tarayıcıya giden tek paket Vue'dur. Router, durum yönetimi, CSS ve SSE kütü
 
 ### Metin düzenleme
 
-**Yazılan metin hemen görünür.** SMS ve email kutusu düzenlenirken şablonu gösterir, isim yerleştirilmez. **Neden:** İsim yerleştirme kuralları sunucudadır; tarayıcıda ikinci kez yazılsaydı gidecek metinden farklı bir şey gösterebilirdi. Kayıttan sonra gerçek örnekler döner.
+**Metin kartın içinde yazılır.** SMS ve email kutusunun kendisi yazılabilir olur, ikinci bir önizleme yoktur; sayaç ve hata alanın altındadır. Kutu şablonu gösterir, isim yerleştirilmez. **Neden:** İsim yerleştirme kuralları sunucudadır; tarayıcıda ikinci kez yazılsaydı gidecek metinden farklı bir şey gösterebilirdi. Kayıttan sonra gerçek örnekler döner.
 
 **Sınır aşımı** yazarken söylenir ama kaydı engellemez (karar 9). Ekran okuyucu sayacı her tuşta değil, yalnızca sınır geçildiğinde okur.
 
@@ -931,7 +934,7 @@ Aynı karşılaştırma `stale_version` cevabında da yapılır: ilk kayıt yaz�
 
 ### Kanal kutuları hemen kaydeder
 
-Kutuya basmak yeni bir versiyon kaydeder, gidecek mesaj sayısı onay düğmesinin yanında güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür, çünkü kaydedilemez; değiştirmek için önce kanal açılır.
+Kutuya basmak yeni bir versiyon kaydeder, kanalın kişi sayısı kutunun yanında, gidecek mesaj sayısı onay düğmesinde güncellenir. Kayıt sürerken onay ve diğer kutu kapalıdır, kayıt başarısızsa kutu eski hâline döner. Son açık kanal kapatılamaz ve nedeni yazar. Metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür, çünkü kaydedilemez; değiştirmek için önce kanal açılır.
 
 Kampanya başka yerde değiştirildiyse kutunun isteği yeniden gönderilmez: son versiyon gösterilir, pazarlamacı kanalı yeniden seçer. Onaylanmış kampanyada kutular ve düzenleme yoktur.
 
@@ -978,7 +981,8 @@ Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam ed
 
 - **Benim metnimle devam et:** Metin düzenleme ekranında açılır, "Kaydet"e basınca son versiyonun üstüne yazılır.
 - **Kanallar:** Son versiyonun kanal seçimi geçerli olur ve farklıysa bu ekranda yazar. Orada kapatılmış kanala yazılan metin kaydedilemez. Pazarlamacıda kapalı olup orada açılmış kanalın metni son versiyondan gelir.
-- **Eski sayılar ve uyarılar** bu ekranda gizlenir, çünkü ikisi de geçersiz kalan versiyona aittir.
+- **Farklı alanlar:** İki metinde farklı olan alanın başlığında "farklı" yazar.
+- **Eski kişi sayıları, uyarılar ve engeller** bu ekranda gizlenir, çünkü hepsi geçersiz kalan versiyona aittir.
 - **`already_approved`:** Seçim sorulmaz, onaylanan versiyon gösterilir ve değişikliğin kaydedilmediği yazar.
 
 **Alternatif:** Son versiyonu doğrudan yüklemek. Yazılan metin kaybolurdu.

@@ -70,8 +70,8 @@ async function open(first = normal) {
       expect(send).toHaveBeenCalledTimes(before)
       return page.get('#approve-note').text()
     },
-    alert: () => page.get('.work [role=alert]').text(),
-    status: () => page.get('.work > [role=status]').text(),
+    alert: () => page.get('.decision [role=alert]').text(),
+    status: () => page.get('.decision > [role=status]').text(),
     focused: () => document.activeElement?.id || document.activeElement?.textContent,
   }
 }
@@ -89,7 +89,9 @@ test('düğme mesaj sayısını yazar, ekrandaki versiyonu onaylar ve kampanyay�
   expect(p.send).toHaveBeenCalledExactlyOnceWith({ version_id: 7 }, expect.anything())
   expect(ask).not.toHaveBeenCalled()
   expect(p.read).toHaveBeenCalledTimes(2)
-  expect(p.page.text().match(/onaylandı/gi)).toHaveLength(1)
+  expect(p.page.get('.panel').text().match(/onaylandı/gi)).toHaveLength(1)
+  expect(p.page.get('.tag').text()).toBe('Onaylandı')
+  expect(p.status()).toBe('')
   expect(p.page.get('.approved').text()).toMatch(/25 Aralık 2026.*3 mesaj gönderim kuyruğuna/) // yeniden okunan cevap
   expect(p.page.find('.approve').exists() || p.page.find('.channels').exists()).toBe(false)
   expect(p.focused()).toBe('approved')
@@ -146,6 +148,7 @@ test('engel, düzenleme, kutu kaydı ve çakışma onayı durdurur, neden yazar'
 test('approvable false ise engel listesi boş olsa da onaylanamaz', async () => {
   const p = await open(changed((c) => (c.preview!.approvable = false)))
   await p.refused()
+  expect(p.page.get('.tag').text()).toBe('Onaylanamaz')
 })
 
 test('stale_version: son versiyon görünür, onay yeniden basılınca ona gider', async () => {
@@ -257,7 +260,8 @@ test('cevap gelmezse sonuç kampanyadan okunur', async () => {
   p.read.mockImplementation(reply(approvedBy(1)))
   await p.approve()
   expect(p.send.mock.calls[2][0]).toEqual({ version_id: 1 })
-  expect(p.page.text().match(/onaylandı/gi)).toHaveLength(1)
+  expect(p.page.get('.panel').text().match(/onaylandı/gi)).toHaveLength(1)
+  expect(p.status()).toBe('')
   expect(p.page.get('.approved').text()).toContain('3 mesaj')
 })
 
@@ -279,4 +283,33 @@ test('sunucu hatasında neden yazar, yeniden denenir', async () => {
   expect(p.alert()).toBe('İşlem tamamlanamadı.')
   await p.approve()
   expect(p.send).toHaveBeenCalledTimes(2)
+})
+
+test('engel onay düğmesinin yanındadır; çubuk düzenlerken ve onaydan sonra yapışmaz', async () => {
+  const p = await open(blocked)
+  const bar = () => p.page.get('.decision')
+  expect(bar().find('#blockers').exists() && bar().find('.approve button').exists()).toBe(true)
+  expect(p.page.get('.tag').text()).toBe('Onaylanamaz')
+  expect(bar().classes()).toContain('stuck')
+  await p.click('Düzenle')
+  expect(bar().classes()).not.toContain('stuck')
+  expect(bar().find('#blockers').exists()).toBe(true) // engel düzenlerken de okunur
+  await p.click('Vazgeç')
+  expect(bar().classes()).toContain('stuck')
+
+  p.page.unmount()
+  const done = await open(approvedAnswer)
+  expect(done.page.get('.decision').classes()).not.toContain('stuck')
+})
+
+test('duyuru bölgeleri mesajdan önce sayfadadır', async () => {
+  const p = await open()
+  expect(p.status()).toBe('')
+  expect(p.alert()).toBe('')
+  const [status, alert] = ['.decision > [role=status]', '.decision [role=alert]'].map((s) => p.page.get(s).element)
+  p.send.mockImplementation(reply(otherApproved, 409))
+  p.read.mockImplementation(reply(approvedBy(9)))
+  await p.approve()
+  expect(p.page.get('.decision > [role=status]').element).toBe(status) // aynı öğe, yoksa duyurulmaz
+  expect(p.page.get('.decision [role=alert]').element).toBe(alert)
 })

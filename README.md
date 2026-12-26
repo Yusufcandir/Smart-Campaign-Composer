@@ -92,10 +92,11 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
-- Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni seçilir; uzunluklar, SMS parça sayısı, uyarılar ve onay engelleri yazar. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
-- "Düzenle" SMS metnini, email konusunu ve email metnini açar. SMS ve email kutusu yazarken değişir; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
+- Kampanya sayfasında mesajlar solda; kitle, kanallar ve onay sağdaki panelde durur. Dar ekranda onay düğmesi ekranın altına yapışır, metin düzenlenirken yapışmaz.
+- Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni iki kanal için birlikte seçilir. Uzunluklar ve SMS parça sayısı "Uzunluk ve isim ayrıntıları"na basınca açılır; aşılan sınır, uyarılar ve onay engelleri hep görünür. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
+- "Düzenle" SMS metnini, email konusunu ve email metnini kendi kutularının içinde yazılabilir yapar; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
 - Kanal kutusu basınca kaydeder. Son açık kanal kapatılamaz, metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür ve kanal açılınca aynı metinle döner.
-- Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
+- Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir, farklı alanlar işaretlenir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
 - Kaydın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve değişikliğin kaydedilip kaydedilmediğini söyler.
 - Onay düğmesi gidecek mesaj sayısını yazar ve ekrandaki versiyonu onaylar; ayrıca soru sorulmaz. Onay engeli varken, metin düzenlenirken, değişiklik kaydedilirken ve çakışma ekranında kapalıdır, nedeni altında yazar. Onaydan sonra onay zamanı ve kuyruğa yazılan mesaj sayısı görünür.
 - Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.

@@ -170,28 +170,95 @@ h3:focus-visible {
   outline: none;
 }
 
-/* Solda çalışma sütunu, sağda alıcının gördüğü. Dar ekranda alt alta. */
+/* Solda mesajlar, sağda kitle, kanallar ve onay. Dar ekranda alt alta. */
 .columns {
-  display: grid;
-  gap: var(--space-xl);
-  margin-top: var(--space-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
 }
 
-.columns > * {
+.main,
+.head,
+.result {
   display: grid;
   align-content: start;
   gap: var(--space-l);
   min-width: 0;
 }
 
-/* Kampanya henüz yoksa sağ sütun da yoktur. */
-.columns > :only-child {
-  grid-column: 1 / -1;
-  max-width: 40rem;
+.head {
+  gap: var(--space-s);
 }
 
-.columns h2 ~ [role='alert'] > .notice {
-  margin-top: var(--space-m);
+/* Boş duyuru bölgesi yer kaplamaz ama sayfada kalır. */
+.head > :empty {
+  margin-bottom: calc(-1 * var(--space-s));
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s);
+}
+
+.title button {
+  margin-left: auto;
+}
+
+/* Yükleme yazısı düğmeyle aynı boydadır; önizleme gelince mesajlar yerinden oynamaz. */
+.title [role='status']:not(:empty) {
+  padding-block: var(--space-s);
+}
+
+.title > :empty {
+  margin-left: calc(-1 * var(--space-s));
+}
+
+.tag {
+  padding: 0 var(--space-s);
+  color: var(--color-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.tag.good {
+  color: var(--color-success-text);
+  border-color: var(--color-success);
+}
+
+.tag.bad {
+  color: var(--color-error-text);
+  border-color: var(--color-error);
+}
+
+.tag.warn {
+  color: var(--color-warning-text);
+  border-color: var(--color-warning);
+}
+
+/* Dar ekranda panelin kendisi kutu değildir: onay çubuğu sayfa boyunca yapışabilsin diye. */
+.panel {
+  display: contents;
+}
+
+.about,
+.decision:has(.approve) {
+  padding: var(--space-m);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.about {
+  display: grid;
+  gap: var(--space-m);
+}
+
+.decision > :not(:last-child, :empty) {
+  margin-bottom: var(--space-s);
 }
 
 ul {
@@ -199,30 +266,33 @@ ul {
   padding-left: 1.25rem;
 }
 
-.approved {
-  padding-left: var(--space-m);
-  border-left: 2px solid var(--color-success);
-}
-
 .approved h3 {
   color: var(--color-success-text);
-}
-
-.work > :not(:first-child, :empty) {
-  margin-top: var(--space-m);
 }
 
 .edit {
   gap: var(--space-m);
 }
 
-.edit label {
-  font-weight: 600;
+/* Alanlar mesaj kartının içindedir ve yazdıkça uzar. field-sizing bilmeyen tarayıcıda satır sayısı kalır. */
+.fields {
+  display: grid;
+  gap: var(--space-m);
+  padding: var(--space-m);
 }
 
-.edit textarea,
-.edit input {
-  margin-block: var(--space-xs);
+.fields label {
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+}
+
+.fields textarea {
+  min-height: 6rem;
+  field-sizing: content;
+}
+
+.fields .bubble {
+  max-width: none;
 }
 
 .actions {
@@ -243,26 +313,33 @@ ul {
 
 .approve {
   display: grid;
-  justify-items: start;
   gap: var(--space-xs);
 }
 
-.channels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-l);
+fieldset {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.channels legend {
+legend {
   padding: 0;
+}
+
+.channels legend {
   font-weight: 600;
 }
 
-.channels p {
-  flex-basis: 100%;
+.channels label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  padding-block: var(--space-xs);
+}
+
+.channels label span {
+  margin-left: auto;
 }
 
 .channels input {
@@ -274,10 +351,6 @@ ul {
 .closed .mail-open {
   background: none;
   color: var(--color-secondary);
-}
-
-.closed + p {
-  margin-top: var(--space-s);
 }
 
 .sides {
@@ -310,27 +383,60 @@ ul {
   white-space: pre-wrap;
 }
 
-.picker {
+/* Seçili örneğin altı çizilidir; radyo düğmesi görünmez ama odağı ve klavyesi durur. */
+.pick {
+  min-height: 3.5rem;
+}
+
+.pick fieldset {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-m);
-  margin: var(--space-m) 0 var(--space-s);
-  padding: 0;
-  border: 0;
 }
 
-.picker legend {
-  padding: 0;
+.pick legend {
   color: var(--color-secondary);
   font-size: var(--text-small);
 }
 
-.picker input {
-  accent-color: var(--color-action);
+.pick label {
+  padding-block: var(--space-xs);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.pick label:hover {
+  color: var(--color-action);
+}
+
+.pick label:has(:checked) {
+  border-color: var(--color-action);
+  font-weight: 600;
+}
+
+.pick label:has(:focus-visible) {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+.pick input {
+  position: absolute;
+  opacity: 0;
+}
+
+.texts section > :not(:first-child, .message) {
+  margin-top: var(--space-s);
+}
+
+summary {
+  width: fit-content;
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+  cursor: pointer;
 }
 
 .facts {
-  margin-bottom: var(--space-s);
+  margin-block: var(--space-s);
 }
 
 form {
@@ -364,7 +470,8 @@ textarea:read-only,
   background: var(--color-page);
 }
 
-.invalid {
+.invalid,
+.hint.invalid {
   color: var(--color-error-text);
 }
 
@@ -466,7 +573,7 @@ textarea:read-only,
 }
 
 /* Yer baştan ayrılır; kitle gelince aşağıdaki mesajlar yerinden oynamaz. */
-.audience {
+.start .audience {
   min-height: 5.5rem;
 }
 
@@ -553,7 +660,33 @@ textarea:read-only,
 
 @media (min-width: 64rem) {
   .columns {
-    grid-template-columns: 22rem minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+    gap: var(--space-xl);
+  }
+
+  /* Uzun sayfada görünür kalır; ekrandan uzunsa kendi içinde kayar. */
+  .panel {
+    position: sticky;
+    top: var(--space-l);
+    display: block;
+    max-height: calc(100vh - 2 * var(--space-l));
+    overflow-y: auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .about,
+  .decision:has(.approve) {
+    background: none;
+    border: 0;
+  }
+
+  .about + .decision:has(.approve) {
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
   }
 }
 
@@ -569,7 +702,34 @@ textarea:read-only,
     font-size: 1rem;
   }
 
-  .audience {
+  .start .audience {
     min-height: 8rem;
+  }
+}
+
+/* Onay çubuğu. sticky olduğu için sayfanın sonunda kendi yerini kaplar, içeriği örtmez. Yatık telefonda
+   ekranı dolduracağı için yapışmaz. */
+@media (max-width: 63.99rem) and (min-height: 30rem) {
+  .decision.stuck {
+    position: sticky;
+    bottom: 0;
+    margin: 0 calc(-1 * var(--space-m)) calc(-1 * var(--space-xl));
+    padding-block: var(--space-s);
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+
+  .decision.stuck .notice {
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+
+  /* Klavye odağı çubuğun altında kalmaz: tarayıcı odaklanan öğeyi bu payın üstüne kaydırır. */
+  html:has(.decision.stuck) {
+    scroll-padding-bottom: 8rem;
+  }
+
+  html:has(.decision.stuck .notice) {
+    scroll-padding-bottom: calc(30vh + 8rem);
   }
 }

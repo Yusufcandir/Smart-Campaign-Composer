@@ -68,14 +68,15 @@ async function open(first = normal) {
       await page.get('form.edit').trigger('submit')
       await flushPromises()
     },
-    alert: () => page.get('.work [role=alert]').text(),
-    status: () => page.get('.work > [role=status]').text(),
+    // Düzenlerken hata formda, yoksa onay düğmesinin üstündedir; ikisinde birden yazmaz.
+    alert: () => page.findAll('.edit [role=alert], .decision [role=alert]').map((a) => a.text()).join(''),
+    status: () => page.get('.decision > [role=status]').text(),
     sent: (n = 0) => JSON.parse(write.mock.calls[n][0]) as Edit & { base_version_id: number },
     focused: () => document.activeElement?.id || document.activeElement?.textContent,
   }
 }
 
-test('düzenlerken SMS ve email kutusu yazılanı gösterir, kayıt son versiyona gider', async () => {
+test('metin kartın içinde yazılır, ikinci önizleme yoktur, kayıt son versiyona gider', async () => {
   const { page, write, click, type, save, sent, focused, status } = await open()
   await click('Düzenle')
   expect(focused()).toBe('sms.body')
@@ -84,8 +85,10 @@ test('düzenlerken SMS ve email kutusu yazılanı gösterir, kayıt son versiyon
   expect(page.text()).not.toContain('ekleyin')
   await type('email.body', 'Yeni gövde')
   expect(page.text()).toContain('{{first_name}} ekleyin') // hiçbir metinde isim kalmadı
-  expect(page.get('.bubble').text()).toBe('Yeni SMS')
-  expect(page.get('.mail-open').text()).toBe('Yeni konuYeni gövde')
+  expect(page.get<HTMLTextAreaElement>('.message.sms textarea.bubble').element.value).toBe('Yeni SMS')
+  expect(page.findAll('.message.mail input, .message.mail textarea').map((f) => (f.element as HTMLInputElement).value)).toEqual(['Yeni konu', 'Yeni gövde'])
+  expect(page.findAll('.bubble')).toHaveLength(1)
+  expect(page.find('.columns .mail-open').exists() || page.find('.pick').exists()).toBe(false)
   expect(page.find('.facts').exists()).toBe(false) // sayılar kayıtlı metne aittir
 
   write.mockImplementation(reply(version(2, (v) => (v.sms.body = 'Yeni SMS')), 201))
@@ -116,7 +119,7 @@ test.each([
   expect(field('sms.body').attributes('aria-describedby')).toContain('sms.body-count')
   write.mockImplementation(reply(JSON.stringify(after), 201))
   await save()
-  const facts = page.findAll('.facts').map((f) => f.text()).join()
+  const facts = page.get('.result').text() // sınırı aşan ayrıntıların dışındadır
   for (const text of counters) expect(facts).toContain(text)
 })
 
@@ -222,7 +225,7 @@ test.each<[string, () => Promise<Response>, string]>([
   await type('sms.body', 'Yeni')
   write.mockImplementation(answer)
   await save()
-  expect(alert()).toContain(want)
+  expect(alert().split(want)).toHaveLength(2) // yalnızca bir yerde yazar
   expect(field('sms.body').element.value).toBe('Yeni')
 })
 
@@ -310,6 +313,10 @@ test('çakışmada iki metin yan yana görünür, benim metnimle devam edilir', 
   expect(p.focused()).toBe('conflict-title')
   expect(p.page.text()).not.toMatch(/\d mesajı gönder/) // sayı ve uyarılar eski versiyonundu
   expect(p.page.text()).not.toContain('Uyarılar')
+  expect(p.page.text()).not.toMatch(/\d+ kişi/)
+  expect(p.page.find('.channels').exists() || p.page.find('.columns .tag:not(.warn)').exists()).toBe(false)
+  // Konu aynı, SMS ve gövde farklı; iki tarafta da yazar.
+  for (const side of p.page.findAll('.side')) expect(side.findAll('h4').map((h) => h.text().endsWith('farklı'))).toEqual([true, false, true])
   await p.page.get('a[href="/"]').trigger('click')
   expect(ask).toHaveBeenCalledTimes(1) // metin hâlâ kaydedilmedi
 
@@ -413,4 +420,12 @@ test('metin düzenlenirken kutular kapalıdır', async () => {
   expect(p.page.get('#channel-note').text()).toContain('Metin düzenlenirken')
   await p.click('Vazgeç')
   expect(p.box('sms').element.disabled || p.box('email').element.disabled).toBe(false)
+})
+
+test('kapalı kanal düzenlenmez, metni kartında durur', async () => {
+  const p = await open(version(1, (v) => (v.email.enabled = false)))
+  await p.click('Düzenle')
+  expect(p.page.find('[id="email.body"]').exists()).toBe(false)
+  expect(p.page.get('.mail.closed .mail-open').text()).toContain('Merhaba {{first_name}}')
+  expect(p.field('sms.body').element.value).toBe('Merhaba {{first_name}}, %30')
 })

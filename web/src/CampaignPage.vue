@@ -5,7 +5,6 @@ import AudienceSummary from './AudienceSummary.vue'
 import type { Generated } from './BriefForm.vue'
 import ConflictView from './ConflictView.vue'
 import EditForm from './EditForm.vue'
-import ExamplePicker from './ExamplePicker.vue'
 import MessageTexts from './MessageTexts.vue'
 
 // generated yalnızca kampanya bu sekmede üretildiyse vardır; sayfa yenilenince kaybolur.
@@ -17,8 +16,7 @@ const campaign = ref<Campaign>()
 const loading = ref(false)
 const failure = ref('')
 const canRetry = ref(false)
-const smsKind = ref('first')
-const emailKind = ref('first')
+const kind = ref('first') // iki kanal için tek örnek seçimi
 
 async function load() {
   if (loading.value) return
@@ -232,19 +230,23 @@ const audience = computed<Audience | undefined>(() => {
   return {
     description: c.version.audience,
     everyone: p?.everyone ?? false,
-    recipients: p?.recipients ?? c.version.recipients,
-    ...(p && { sms_recipients: p.sms?.recipients ?? 0, email_recipients: p.email?.recipients ?? 0 }),
+    recipients: p?.recipients ?? c.version.recipients, // kanalların sayısı kutularının yanındadır
     warnings: [], // önizlemenin uyarıları kitleninkileri de içerir
   }
 })
 
+const labels = { first: 'İsmi olan ilk alıcı', longest: 'En uzun metin', fallback: 'İsmi olmayanlar' }
+type Kind = keyof typeof labels
+// En az bir kanalda bulunan örnekler.
+const kinds = computed(() => (Object.keys(labels) as Kind[]).filter((k) => preview.value?.examples.some((e) => e.kind === k)))
 // Kimsenin ismi yoksa "first" örneği gelmez; o zaman sonuncusu, yani ismi olmayanların metni görünür.
-function pick(channel: Channel, kind: string) {
+const shownKind = computed(() => kinds.value.find((k) => k === kind.value) ?? kinds.value.at(-1))
+// Seçilen örnek yalnızca bir kanalda olabilir; diğeri kendi son örneğini gösterir.
+function pick(channel: Channel) {
   const examples = preview.value?.examples.filter((e) => e.channel === channel)
-  return examples?.find((e) => e.kind === kind) ?? examples?.at(-1)
+  return examples?.find((e) => e.kind === shownKind.value) ?? examples?.at(-1)
 }
-const smsExample = computed(() => pick('sms', smsKind.value))
-const emailExample = computed(() => pick('email', emailKind.value))
+const example = computed(() => ({ sms: pick('sms'), email: pick('email') }))
 
 // Önizleme varsa seçilen örnek; düzenlenirken yazılan metin; yoksa (kanal kapalı, onaylanmış, alıcısız) şablon görünür.
 const texts = computed<Texts | undefined>(() => {
@@ -252,14 +254,37 @@ const texts = computed<Texts | undefined>(() => {
   if (draft.value) return draft.value
   const saved = savedTexts(campaign.value.version)
   return {
-    sms: smsExample.value?.body ?? saved.sms,
-    email_subject: emailExample.value?.subject ?? saved.email_subject,
-    email_body: emailExample.value?.body ?? saved.email_body,
+    sms: example.value.sms?.body ?? saved.sms,
+    email_subject: example.value.email?.subject ?? saved.email_subject,
+    email_body: example.value.email?.body ?? saved.email_body,
   }
 })
 
 const closed = computed(() => campaign.value && { sms: !campaign.value.version.sms.enabled, email: !campaign.value.version.email.enabled })
 const warnings = computed(() => (campaign.value ? preview.value?.warnings : props.generated?.content.warnings))
+
+const state = computed(() => {
+  if (campaign.value?.approved) return 'Onaylandı'
+  if (!preview.value || conflict.value) return ''
+  return blockers.value.length || !preview.value.approvable ? 'Onaylanamaz' : 'Onay bekliyor'
+})
+
+// Uzunluklar kayıtlı metne aittir. over olan satır ayrıntılar kapalıyken de görünür.
+const lengths = computed(() => {
+  const { sms, email, limits } = preview.value ?? {}
+  const line = (name: string, got: { max_length: number; over_limit: number }, { limit }: { limit: number }) => ({
+    text: `${name}: ${count(got.max_length)} / ${count(limit)} karakter`,
+    over: got.over_limit > 0,
+  })
+  return {
+    sms: sms && limits ? [line('En uzun SMS', sms, limits.sms)] : [],
+    email: email && limits ? [line('En uzun konu', email.subject, limits.email_subject), line('En uzun gövde', email.body, limits.email_body)] : [],
+  }
+})
+const template = (channel: Channel) => {
+  const { sms, email } = campaign.value!.version
+  return channel === 'sms' ? sms.body : email.subject + email.body
+}
 
 function nameless(fallback: number, template: string) {
   if (fallback) return `${count(fallback)} kişinin kullanılabilir ismi yok, "Değerli Müşterimiz" yazılacak.`
@@ -271,52 +296,90 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
 
 <template>
   <div class="columns">
-    <div>
-      <div>
-        <h2 ref="title" tabindex="-1">Kampanya {{ id }}{{ generated ? ' kaydedildi' : '' }}</h2>
-        <p role="status" class="muted">{{ loading ? 'Önizleme yükleniyor…' : '' }}</p>
+    <div class="main">
+      <div class="head">
+        <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
+        <div class="title">
+          <h2 ref="title" tabindex="-1">Kampanya {{ id }}{{ generated ? ' kaydedildi' : '' }}</h2>
+          <span v-if="state" class="tag" :class="{ good: state === 'Onaylandı', bad: state === 'Onaylanamaz' }">{{ state }}</span>
+          <p role="status" class="muted">{{ loading ? 'Önizleme yükleniyor…' : '' }}</p>
+          <button v-if="preview && !draft" ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button>
+        </div>
         <div role="alert">
           <div v-if="failure" class="notice error">
             <p>{{ failure }}</p>
             <button v-if="canRetry || generated" type="button" :aria-disabled="loading" @click="load">Önizlemeyi yeniden yükle</button>
           </div>
         </div>
+        <p v-if="campaign || generated" class="brief">{{ campaign?.brief ?? generated?.brief }}</p>
+        <p v-if="generated?.rewritten">Metin bir kez yeniden yazıldı: {{ generated.rewritten }}</p>
       </div>
-      <p v-if="campaign || generated" class="brief">{{ campaign?.brief ?? generated?.brief }}</p>
 
-      <section v-if="campaign?.approved" class="approved">
-        <h3 id="approved" tabindex="-1">Onaylandı</h3>
-        <p>{{ time(campaign.approved.approved_at) }}</p>
-        <p><b>{{ count(campaign.approved.messages) }}</b> mesaj gönderim kuyruğuna yazıldı. Metinler artık değişmez.</p>
-      </section>
-
-      <section v-if="!conflict && blockers.length" class="notice error">
-        <h3 id="blockers" tabindex="-1">Bu kampanya onaylanamaz</h3>
-        <ul>
-          <li v-for="blocker in blockers" :key="blocker">{{ blocker }}</li>
-        </ul>
-        <template v-if="campaign && recipientsNow !== undefined">
-          <p>Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(recipientsNow) }} kişi.</p>
-          <button
-            v-if="!draft"
-            type="button"
-            :aria-disabled="saving"
-            @click="save(toEdit(campaign.version), 'Kitle yenilendi. Yeni önizlemeyi kontrol edip onaylayın.')"
-          >
-            Kitleyi yenile
-          </button>
-        </template>
-      </section>
+      <!-- Panelde değil: dar ekranda onay çubuğu her yerde durur, uyarı ondan önce görülmelidir. -->
       <section v-if="!conflict && warnings?.length" class="notice">
         <h3>Uyarılar</h3>
         <ul>
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
         </ul>
       </section>
-      <p v-if="generated?.rewritten">Metin bir kez yeniden yazıldı: {{ generated.rewritten }}</p>
 
-      <div v-if="campaign && !conflict && (preview || message)" class="work">
-        <fieldset v-if="preview" class="channels" aria-describedby="channel-note">
+      <ConflictView
+        v-if="conflict && campaign && draft"
+        :draft="draft"
+        :mine="campaign.version"
+        :latest="conflict.version"
+        @keep="keepMine"
+        @take="show(conflict, 'Son versiyon gösteriliyor.')"
+      />
+      <EditForm
+        v-else-if="campaign && preview && draft"
+        v-model="draft"
+        v-model:errors="errors"
+        :limits="preview.limits"
+        :closed="closed!"
+        :busy="saving"
+        :failure="saveError"
+        @save="save(toEdit(campaign.version, draft), 'Değişiklik kaydedildi.')"
+        @cancel="show(campaign, '')"
+      />
+      <section v-else-if="texts" class="result" aria-label="Alıcının göreceği">
+        <!-- Yeri önizleme gelmeden ayrılır, üretimden sonra mesajlar aşağı kaymaz. -->
+        <div v-if="!campaign || kinds.length" class="pick">
+          <fieldset v-if="kinds.length">
+            <legend>Mesajlar kime göre gösterilsin?</legend>
+            <label v-for="k in kinds" :key="k"><input type="radio" name="example" :value="k" :checked="k === shownKind" @change="kind = k" />{{ labels[k] }}</label>
+          </fieldset>
+        </div>
+        <MessageTexts :texts="texts" :closed="closed">
+          <template v-for="c in ['sms', 'email'] as const" :key="c" #[c]>
+            <template v-if="campaign && example[c] && preview?.[c]">
+              <p v-if="example[c].kind !== shownKind" class="hint">Bu kanalda "{{ labels[shownKind!] }}" yok, "{{ labels[example[c].kind] }}" gösteriliyor.</p>
+              <p v-for="l in lengths[c].filter((l) => l.over)" :key="l.text" class="invalid">{{ l.text }}</p>
+              <details>
+                <summary>Uzunluk ve isim ayrıntıları</summary>
+                <ul class="facts">
+                  <li>{{ nameless(preview[c].fallback, template(c)) }}</li>
+                  <li v-for="l in lengths[c].filter((l) => !l.over)" :key="l.text">{{ l.text }}</li>
+                  <li v-if="c === 'sms' && preview.sms">Kişi başına en çok {{ count(preview.sms.max_parts) }} parça, toplam {{ count(preview.sms.total_parts) }} parça (tahmini)</li>
+                </ul>
+                <p v-if="c === 'sms'" class="hint">Parça, uzun SMS'in operatörde bölündüğü birimdir; ş, ğ, ı gibi harfler geçince tek parçaya 160 yerine 70 karakter sığar.</p>
+              </details>
+            </template>
+          </template>
+        </MessageTexts>
+      </section>
+    </div>
+
+    <div v-if="campaign || generated" class="panel">
+      <!-- Çakışmada yoktur: kişi sayıları eski versiyonundur. -->
+      <div v-if="!conflict && audience" class="about">
+        <section v-if="campaign?.approved" class="approved">
+          <h3 id="approved" tabindex="-1">Onaylandı</h3>
+          <p>{{ time(campaign.approved.approved_at) }}</p>
+          <p><b>{{ count(campaign.approved.messages) }}</b> mesaj gönderim kuyruğuna yazıldı. Metinler artık değişmez.</p>
+        </section>
+        <AudienceSummary :audience="audience" />
+        <fieldset v-if="campaign && preview" class="channels" aria-describedby="channel-note">
           <legend>Kanallar</legend>
           <label v-for="c in ['sms', 'email'] as const" :key="c">
             <input
@@ -326,65 +389,44 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
               :disabled="saving || approving || !!draft || onlyOpen(c)"
               @change="toggle(c)"
             />
-            {{ names[c] }}
+            {{ names[c] }} <span class="muted">{{ preview[c] ? `${count(preview[c].recipients)} kişi` : 'kapalı' }}</span>
           </label>
-          <p id="channel-note" class="muted hint">{{ channelNote }}</p>
+          <p id="channel-note" class="hint">{{ channelNote }}</p>
         </fieldset>
-        <EditForm
-          v-if="preview && draft"
-          v-model="draft"
-          v-model:errors="errors"
-          :limits="preview.limits"
-          :closed="closed!"
-          :busy="saving"
-          @save="save(toEdit(campaign.version, draft), 'Değişiklik kaydedildi.')"
-          @cancel="show(campaign, '')"
-        />
-        <p v-else-if="preview"><button ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button></p>
-        <p role="status">{{ message }}</p>
-        <div role="alert">
-          <p v-if="saveError" class="notice error">{{ saveError }}</p>
-        </div>
       </div>
 
-      <section v-if="preview" class="approve" aria-label="Onay">
-        <button type="button" :aria-disabled="approving || !!approveNote" aria-describedby="approve-note" @click="approve">
-          {{ approving ? 'Onaylanıyor…' : approveNote ? 'Onayla ve gönder' : `Onayla ve ${count(preview.messages)} mesajı gönder` }}
-        </button>
-        <p id="approve-note" class="muted hint">{{ approveNote || 'Gönderim hemen başlar ve geri alınamaz.' }}</p>
-      </section>
-      <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
+      <!-- Dar ekranda alta yapışır. Duyuru bölgeleri baştan sayfadadır, yoksa ekran okuyucu ilk mesajı okumaz. -->
+      <div class="decision" :class="{ stuck: preview && !draft }">
+        <section v-if="!conflict && blockers.length" class="notice error">
+          <h3 id="blockers" tabindex="-1">Bu kampanya onaylanamaz</h3>
+          <ul>
+            <li v-for="blocker in blockers" :key="blocker">{{ blocker }}</li>
+          </ul>
+          <template v-if="campaign && recipientsNow !== undefined">
+            <p>Kaydedildiğinde {{ count(campaign.version.recipients) }} kişiydi, bugün {{ count(recipientsNow) }} kişi.</p>
+            <button
+              v-if="!draft"
+              type="button"
+              class="secondary"
+              :aria-disabled="saving"
+              @click="save(toEdit(campaign.version), 'Kitle yenilendi. Yeni önizlemeyi kontrol edip onaylayın.')"
+            >
+              Kitleyi yenile
+            </button>
+          </template>
+        </section>
+        <p role="status">{{ message }}</p>
+        <div role="alert">
+          <!-- Düzenlerken hata formdadır, "Kaydet"in yanında. -->
+          <p v-if="saveError && !draft" class="notice error">{{ saveError }}</p>
+        </div>
+        <section v-if="preview" class="approve" aria-label="Onay">
+          <button type="button" :aria-disabled="approving || !!approveNote" aria-describedby="approve-note" @click="approve">
+            {{ approving ? 'Onaylanıyor…' : approveNote ? 'Onayla ve gönder' : `Onayla ve ${count(preview.messages)} mesajı gönder` }}
+          </button>
+          <p id="approve-note" class="hint">{{ approveNote || 'Gönderim hemen başlar ve geri alınamaz.' }}</p>
+        </section>
+      </div>
     </div>
-
-    <ConflictView
-      v-if="conflict && campaign && draft"
-      :draft="draft"
-      :mine="campaign.version"
-      :latest="conflict.version"
-      @keep="keepMine"
-      @take="show(conflict, 'Son versiyon gösteriliyor.')"
-    />
-    <section v-else-if="texts && audience" class="result" aria-label="Alıcının göreceği">
-      <AudienceSummary :audience="audience" />
-      <MessageTexts :texts="texts" :closed="closed">
-        <template v-if="campaign && !draft && smsExample && preview?.sms" #sms>
-          <ExamplePicker :model-value="smsExample.kind" @update:model-value="smsKind = $event" channel="sms" :examples="preview.examples" />
-          <ul class="facts">
-            <li>{{ nameless(preview.sms.fallback, campaign.version.sms.body) }}</li>
-            <li :class="{ invalid: preview.sms.over_limit }">En uzun SMS: {{ count(preview.sms.max_length) }} / {{ count(preview.limits.sms.limit) }} karakter</li>
-            <li>Kişi başına en çok {{ count(preview.sms.max_parts) }} parça, toplam {{ count(preview.sms.total_parts) }} parça (tahmini)</li>
-          </ul>
-          <p class="muted hint">Parça, uzun SMS'in operatörde bölündüğü birimdir; ş, ğ, ı gibi harfler geçince tek parçaya 160 yerine 70 karakter sığar.</p>
-        </template>
-        <template v-if="campaign && !draft && emailExample && preview?.email" #email>
-          <ExamplePicker :model-value="emailExample.kind" @update:model-value="emailKind = $event" channel="email" :examples="preview.examples" />
-          <ul class="facts">
-            <li>{{ nameless(preview.email.fallback, campaign.version.email.subject + campaign.version.email.body) }}</li>
-            <li :class="{ invalid: preview.email.subject.over_limit }">En uzun konu: {{ count(preview.email.subject.max_length) }} / {{ count(preview.limits.email_subject.limit) }} karakter</li>
-            <li :class="{ invalid: preview.email.body.over_limit }">En uzun gövde: {{ count(preview.email.body.max_length) }} / {{ count(preview.limits.email_body.limit) }} karakter</li>
-          </ul>
-        </template>
-      </MessageTexts>
-    </section>
   </div>
 </template>

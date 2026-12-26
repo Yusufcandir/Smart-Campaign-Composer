@@ -13,10 +13,12 @@ const hasVariable = computed(() => (props.texts.sms + props.texts.email_subject 
       <h3>SMS{{ closed?.sms ? ' kapalı' : '' }}</h3>
       <div class="message sms" :class="{ closed: closed?.sms }">
         <p class="from">Marka adınız</p>
-        <div class="sms-open" role="group" aria-label="SMS metni" tabindex="0">
-          <p v-if="texts.sms" class="bubble">{{ texts.sms }}</p>
-          <p v-else class="muted">SMS burada görünecek.</p>
-        </div>
+        <slot name="sms-text">
+          <div class="sms-open" role="group" aria-label="SMS metni" tabindex="0">
+            <p v-if="texts.sms" class="bubble">{{ texts.sms }}</p>
+            <p v-else class="muted">SMS burada görünecek.</p>
+          </div>
+        </slot>
       </div>
       <p v-if="closed?.sms">Bu kanal kapalı, SMS gönderilmez.</p>
       <slot name="sms" />
@@ -25,11 +27,13 @@ const hasVariable = computed(() => (props.texts.sms + props.texts.email_subject 
       <h3>Email{{ closed?.email ? ' kapalı' : '' }}</h3>
       <div class="message mail" :class="{ closed: closed?.email }">
         <p class="from">Marka adınız</p>
-        <div class="mail-open" role="group" aria-label="Email metni" tabindex="0">
-          <h4 v-if="texts.email_subject">{{ texts.email_subject }}</h4>
-          <p v-if="texts.email_body">{{ texts.email_body }}</p>
-          <p v-if="!texts.email_subject && !texts.email_body" class="muted">Email burada görünecek.</p>
-        </div>
+        <slot name="email-text">
+          <div class="mail-open" role="group" aria-label="Email metni" tabindex="0">
+            <h4 v-if="texts.email_subject">{{ texts.email_subject }}</h4>
+            <p v-if="texts.email_body">{{ texts.email_body }}</p>
+            <p v-if="!texts.email_subject && !texts.email_body" class="muted">Email burada görünecek.</p>
+          </div>
+        </slot>
       </div>
       <p v-if="closed?.email">Bu kanal kapalı, email gönderilmez.</p>
       <slot name="email" />
