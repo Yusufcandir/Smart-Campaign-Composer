@@ -154,7 +154,7 @@ func TestFinish(t *testing.T) {
 		{"belirsiz", Unknown, false, "pending", 1, true, true},
 		{"bağlantı kurulamadı", Unreachable, false, "pending", 0, false, true},
 		{"belirsizden sonra bağlantı kurulamadı", Unreachable, true, "pending", 0, true, true},
-		{"429", Throttled, false, "pending", 0, false, true},
+		{"429", Throttled, false, "pending", 0, false, false},
 		{"hiç çıkmadı", Unsent, false, "pending", 0, false, false},
 	}
 	pool, q := setup(t, len(tests))
@@ -253,7 +253,7 @@ func TestDelays(t *testing.T) {
 			{Unknown, 4, [3]float64{256, 320, 384}},
 			{Unreachable, 1, [3]float64{4, 5, 6}},
 			{Unreachable, 5, [3]float64{4, 5, 6}},
-			{Throttled, 5, [3]float64{5, 5, 5}},
+			{Throttled, 5, [3]float64{0, 0, 0}},
 			{Unsent, 5, [3]float64{0, 0, 0}},
 		} {
 			got := q.delay(tt.outcome, tt.attempt).Round(time.Millisecond)
@@ -298,10 +298,10 @@ func TestOnlyUncertainErrorsUseAttempts(t *testing.T) {
 		kind     string
 	}{
 		{closed, 0, 5, "unreachable"},
-		{c, 0, 5, "http_429"},
+		{c, 0, 0, "http_429"},
 		{c, 1, 5, "http_500"},
 		{closed, 1, 5, "unreachable"},
-		{c, 1, 5, "http_429"},
+		{c, 1, 0, "http_429"},
 		{c, 2, 20, "http_500"},
 		{closed, 2, 5, "unreachable"},
 		{c, 3, 80, "http_500"},
@@ -309,11 +309,13 @@ func TestOnlyUncertainErrorsUseAttempts(t *testing.T) {
 	} {
 		exec(t, pool, `UPDATE messages SET next_attempt_at = now() - interval '1 minute'`)
 		d := claim(t, q, "sms", 1)[0]
-		if err := q.record(t.Context(), d, tt.client.Send(d)); err != nil {
+		r := tt.client.Send(d)
+		r.RetryAfter = 0 // kanal durmasın, sıradaki adım beklemesin
+		if err := q.record(t.Context(), d, r); err != nil {
 			t.Fatal(err)
 		}
 		last = message(t, pool, d.ID)
-		if last.Attempts != tt.attempts || last.Error != tt.kind || tt.wait > 0 && (last.Wait < tt.wait-3 || last.Wait > tt.wait+3) {
+		if last.Attempts != tt.attempts || last.Error != tt.kind || last.Status == "pending" && (last.Wait < tt.wait-3 || last.Wait > tt.wait+3) {
 			t.Errorf("%d. adım = %+v, beklenen %+v", i+1, last, tt)
 		}
 	}

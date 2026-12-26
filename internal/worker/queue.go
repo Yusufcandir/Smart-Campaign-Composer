@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,7 @@ const (
 	finishTimeout = 3 * time.Second
 
 	maxAttempts = 5
-	// Hak düşürmeyen denemeden sonra: bağlantı kurulamadı veya 429.
+	// Bağlantı kurulamayınca. Hak düşmez.
 	retryDelay = 5 * time.Second
 )
 
@@ -49,7 +50,7 @@ const (
 	Rejected            // kesin ret, tekrar denenmez
 	Unknown             // provider kabul etmiş olabilir
 	Unreachable         // bağlantı kurulamadı, mesaj kesin gitmedi ve deneme hakkı harcanmaz
-	Throttled           // 429, mesaj kesin gitmedi ve deneme hakkı harcanmaz
+	Throttled           // 429, mesaj kesin gitmedi ve deneme hakkı harcanmaz; bütün kanal durur
 	Unsent              // istek hiç çıkmadı, deneme hakkı harcanmaz
 )
 
@@ -58,7 +59,7 @@ type Result struct {
 	Outcome    Outcome
 	ProviderID string
 	Error      string
-	// Yalnızca 429'da: provider'ın istediği bekleme. Henüz uygulanmaz.
+	// Yalnızca 429'da: kanalın ne kadar duracağı.
 	RetryAfter time.Duration
 	// Retry-After neden kullanılamadı: "missing" veya "invalid". Header'ın değerini içermez.
 	RetryAfterError string
@@ -69,9 +70,45 @@ type Result struct {
 type Queue struct {
 	pool   *pgxpool.Pool
 	random func() float64 // [0, 1); testler sabitler
+
+	mu     sync.Mutex
+	pauses map[string]pause // kanal adıyla
 }
 
-func NewQueue(pool *pgxpool.Pool) *Queue { return &Queue{pool, rand.Float64} }
+// pause kanalın bu worker'daki duraklamasıdır. Veritabanının duvar saati ileri atlarsa paused_until
+// erken geçmiş olur; until monotonik olduğu için kanal yine de zamanında açılır.
+type pause struct {
+	until time.Time
+	seen  time.Time // hesaba katılmış son paused_until
+}
+
+func NewQueue(pool *pgxpool.Pool) *Queue {
+	return &Queue{pool: pool, random: rand.Float64, pauses: map[string]pause{}}
+}
+
+// hold kanalı bu worker'da en az d kadar durdurur. Süren duraklama kısalmaz.
+func (q *Queue) hold(channel string, d time.Duration, seen *time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	p := q.pauses[channel]
+	if seen != nil {
+		// Aynı değerin kalan süresi yeniden hesaplanmaz, saat atladıysa yanlış çıkardı.
+		if seen.Equal(p.seen) {
+			return
+		}
+		p.seen = *seen
+	}
+	if until := time.Now().Add(d); until.After(p.until) {
+		p.until = until
+	}
+	q.pauses[channel] = p
+}
+
+func (q *Queue) held(channel string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return time.Now().Before(q.pauses[channel].until)
+}
 
 // detached kapanma sinyalinden ve HTTP süresinden bağımsız, kısa bir süre verir. Yarıda iptal
 // edilen sorgu veritabanında yine de tamamlanmış olabilir, sonuç da yazılmadan kaybolurdu.
@@ -84,6 +121,9 @@ func detached(ctx context.Context, d time.Duration) (context.Context, context.Ca
 //
 // Karşılaştırmalar now() ile yapılır, clock_timestamp() indeksle kullanılamaz. Bekleyen mesaj
 // yoksa slotlar da kilitlenmez, yoksa boş kuyruk her sorguda 100 satır yazardı.
+//
+// Kanal bu worker'da veya veritabanında duruyorsa hiçbir şey almaz. Sorgu yine de çalışır: başka bir
+// worker'ın yazdığı duraklama böyle görülür.
 func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
 	deadline := time.Now().Add(sendTimeout)
 	ctx, cancel := detached(ctx, dbTimeout)
@@ -91,7 +131,8 @@ func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
 	rows, _ := q.pool.Query(ctx, `
 		WITH free AS (
 			SELECT slot_no FROM rate_slots
-			WHERE channel = $1 AND free_at <= now() AND EXISTS (
+			WHERE channel = $1 AND free_at <= now() AND NOT $3
+				AND NOT EXISTS (SELECT FROM channels WHERE channel = $1 AND paused_until > now()) AND EXISTS (
 				SELECT FROM messages WHERE channel = $1 AND status = 'pending' AND next_attempt_at <= now())
 			ORDER BY slot_no FOR UPDATE SKIP LOCKED
 		), due AS (
@@ -113,10 +154,24 @@ func (q *Queue) Claim(ctx context.Context, channel string) ([]Delivery, error) {
 			UPDATE rate_slots s SET free_at = clock_timestamp() + $2::interval, message_id = c.id, claim_no = c.claim_no
 			FROM claimed c WHERE s.channel = c.channel AND s.slot_no = c.slot_no
 		)
-		SELECT id::text, claim_no, attempts, channel, destination, COALESCE(subject, ''), body FROM claimed`, channel, lease)
-	deliveries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Delivery])
-	for i := range deliveries {
-		deliveries[i].deadline = deadline
+		SELECT ch.paused_until, ch.paused_until - clock_timestamp(), COALESCE(c.id::text, ''), COALESCE(c.claim_no, 0),
+			COALESCE(c.attempts, 0), ch.channel, COALESCE(c.destination, ''), COALESCE(c.subject, ''), COALESCE(c.body, '')
+		FROM channels ch LEFT JOIN claimed c ON true WHERE ch.channel = $1`, channel, lease, q.held(channel))
+	// Mesaj alınmasa da tek satır gelir, içinde yalnızca duraklama vardır.
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Paused *time.Time
+		Left   *time.Duration
+		Delivery
+	}])
+	var deliveries []Delivery
+	for _, f := range found {
+		if f.Paused != nil {
+			q.hold(channel, *f.Left, f.Paused)
+		}
+		if f.ID != "" {
+			f.deadline = deadline
+			deliveries = append(deliveries, f.Delivery)
+		}
 	}
 	return deliveries, err
 }
@@ -144,7 +199,8 @@ func (q *Queue) release(ctx context.Context, d Delivery) error {
 	return err
 }
 
-// record sonucu mesaja yazar. Mesajı bu arada başka bir deneme aldıysa hiçbir şey değişmez.
+// record sonucu mesaja, 429'un süresini de kanala yazar. Mesajı bu arada başka bir deneme aldıysa
+// mesaj değişmez, ama kanal yine durur.
 func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
@@ -162,7 +218,14 @@ func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 	case Unreachable, Throttled, Unsent:
 		refund = 1
 	}
+	if r.RetryAfter > 0 { // yazma başarısız olsa da bu worker durur
+		q.hold(d.Channel, r.RetryAfter, nil)
+	}
 	_, err := q.pool.Exec(ctx, `
+		WITH paused AS (
+			UPDATE channels SET paused_until = GREATEST(paused_until, clock_timestamp() + $9::interval)
+			WHERE channel = $10 AND $9::interval > '0'
+		)
 		UPDATE messages SET
 			status = CASE WHEN $3 = 'failed' AND maybe_accepted THEN 'uncertain' ELSE $3 END,
 			maybe_accepted = maybe_accepted OR $4,
@@ -173,7 +236,8 @@ func (q *Queue) record(ctx context.Context, d Delivery, r Result) error {
 			last_error = NULLIF($7, ''),
 			provider_message_id = NULLIF($8, '')
 		WHERE id = $1 AND claim_no = $2 AND status = 'sending'`,
-		d.ID, d.ClaimNo, status, maybe, refund, q.delay(r.Outcome, d.Attempt), r.Error, r.ProviderID)
+		d.ID, d.ClaimNo, status, maybe, refund, q.delay(r.Outcome, d.Attempt), r.Error, r.ProviderID,
+		r.RetryAfter, d.Channel)
 	return err
 }
 
@@ -186,8 +250,6 @@ func (q *Queue) delay(o Outcome, attempt int) time.Duration {
 		return jitter(backoff[attempt-1])
 	case o == Unreachable:
 		return jitter(retryDelay)
-	case o == Throttled:
-		return retryDelay
 	}
 	return 0
 }

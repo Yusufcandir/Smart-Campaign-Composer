@@ -102,7 +102,7 @@ Her almada `claim_no` artar. Sonuç yalnızca `claim_no` hâlâ aynıysa yazıl�
 
 Slot satırı da sahibini (`message_id`, `claim_no`) tutar ve yalnızca bu ikisi eşleşirse boşaltılır. Böylece 15 saniyeden sonra uyanan worker, artık başka bir denemeye ait olan slotu boşaltamaz.
 
-Lease'i ve son gönderim süresi dolanları ayrı bir temizlik sorgusu kapatır. Alma sorgusu temizliği beklemez, süresi dolan mesajı kendisi de seçmez.
+Lease'i ve son gönderim süresi dolanları ayrı bir temizlik sorgusu kapatır; kanal 429 yüzünden dururken de çalışır. Alma sorgusu temizliği beklemez, süresi dolan mesajı kendisi de seçmez.
 
 Alma ve temizlik satırları `FOR UPDATE SKIP LOCKED` ile kilitler: başka bir worker'ın elindeki satır beklenmez, atlanır.
 
@@ -146,7 +146,7 @@ Worker isteği göndermeden önce 5 saniyelik süresinin dolup dolmadığına ba
 | Token bucket (100 hız, 100 birikim) | 200 |
 | 10 ms sabit aralık | Çıkışta 100, ağ gecikmesiyle varışta aşabilir |
 
-**Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Mock'un varsayılan hata oranlarıyla ve üç worker'la ölçülen hız kanal başına yaklaşık 74 mesaj/sn: tekrarlar da slot harcar, zaman aşımına uğrayan istek slotu 6 saniye tutar. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
+**Bedel:** Hız gecikmeyle düşer. Ortalama 150 ms için hesap 100 / 1,15 ≈ 87 mesaj/sn. Mock'un varsayılan hata oranlarıyla ama 429 kapalıyken üç worker'la ölçülen hız kanal başına yaklaşık 83 mesaj/sn: tekrarlar da slot harcar, zaman aşımına uğrayan istek slotu 6 saniye tutar. 429 açıkken hız karar 8'dedir. Zaman aşımından sonra ağda takılıp çok geç varan veya donan bir worker'dan geç çıkan istek (karar 6) bu garantinin dışındadır.
 
 Mesajlar tek tek değil, boş slot sayısı kadar toplu alınır. **Alternatif** tek tek almaktı: sorgu daha basit olurdu, ama her mesaj ayrı bir sorgu ve transaction isterdi. **Bedel:** Bir worker mesaj alırken kanalın bütün boş slotlarını kısa süre kilitler, o sırada soran diğer worker mesaj alamaz ve yeniden sorar.
 
@@ -183,10 +183,8 @@ Yazılan süreler `clock_timestamp()` ile hesaplanır. "Süresi geldi mi" karş�
 | Worker çöktü | Lease dolunca (15 sn) ek bekleme olmadan tekrar | Düşer, en fazla 5 |
 | Bağlantı hiç kurulamadı, adres çözülemedi | 5 sn (±%20) sonra tekrar. Mesajın gitmediği kesindir: `maybe_accepted` konmaz | Düşmez |
 | İstek hiç çıkmadı (süre alırken doldu veya worker kapanıyor) | Beklemeden kuyruğa döner | Düşmez |
-| 429 | Bütün kanal bekler | Düşmez |
+| 429 | `Retry-After` kadar bütün kanal durur. Mesaj ek bekleme olmadan sıraya döner | Düşmez |
 | 429 dışındaki 4xx | Tekrar denenmez | - |
-
-**Henüz yok:** 429'da kanalı durdurma. `Retry-After` okunur ve süresi hesaplanır, ama henüz uygulanmaz. Bugün 429 alan mesaj 5 saniye sonra tekrar denenir, kanaldaki diğer mesajlar beklemez.
 
 ### Deneme sınırı ve beklemeler
 
@@ -204,6 +202,8 @@ Tablo, provider onaydan başlayarak o süre boyunca her isteğe 500 dönerse 4.5
 
 **Bedel:** Kesintisiz kampanyada da üst üste hata alan birkaç mesaj yaklaşık 2 dakikaya kalır. 5 dakikadan uzun süren 500'lerde mesajlar `uncertain` olur ve kendiliğinden yeniden gönderilmez.
 
+**Ölçüldü:** 4.551 mesajlık iki denemede provider ilk 1 dakika her isteğe 500 döndü, sonra varsayılan oranlarla açıldı. 5 ve 3 mesaj `uncertain` kaldı (simülasyon 3 diyordu), kalanların hepsi gitti. Kuyruk 548 ve 537 saniyede bitti; ilk dakikada iki-üç hak harcayan mesajlar 80 ve 320 saniyelik beklemeleri doldurdu.
+
 ### Bağlantı kurulamayınca neden hak düşmüyor
 
 İstek provider'a ulaşmadığı için aynı mesajı yeniden denemenin riski yoktur; mesajın değil provider'ın sorunudur. Sınır, 1 saatlik son gönderim süresidir.
@@ -216,7 +216,7 @@ Tablo, provider onaydan başlayarak o süre boyunca her isteğe 500 dönerse 4.5
 | 5 dk | 227 `uncertain` | 3 `uncertain` | 0 |
 | 30 dk | 4.551 `failed` | 4.551 `failed` | 0, açıldıktan yaklaşık 2 dk sonra biter |
 
-Compose ağında **ölçüldü:** provider container'ı kapalıyken adı çözülemez ve bir deneme yaklaşık 3,6 saniye sürer. 4.551 mesaj provider kapalıyken onaylandı; 60 saniye sonra denenen mesajların hepsinin hata türü `unreachable` idi, hiçbirinin hakkı düşmemişti. Provider açılınca hepsi 59 saniyede gitti.
+Compose ağında **ölçüldü:** provider container'ı kapalıyken adı çözülemez ve bir deneme yaklaşık 3,6 saniye sürer. 4.551 mesaj provider kapalıyken onaylandı ve provider 5 dakika kapalı kaldı. Bu sürede 12.200 deneme yapıldı, hata türü hep `unreachable` idi ve hiçbirinin hakkı düşmedi. Provider açılınca hepsi 71 saniyede gitti, `uncertain` veya `failed` kalan olmadı.
 
 **Bedel:** Kesinti boyunca boşuna bağlantı denenir. Bağlantı hemen reddediliyorsa bu, simülasyona göre 30 dakikada iki kanalda toplam yaklaşık 330 bin denemedir; hızı yine slotlar sınırlar. Adres kalıcı olarak yanlışsa sonuç ancak 1 saat sonra belli olur.
 
@@ -250,9 +250,42 @@ Tek bir HTTP isteğinin sonucu:
 
 **Bağlantı kurulamayınca neden belirsiz sayılmıyor:** İstek provider'a hiç ulaşmamıştır, süre dolunca mesaj `failed` olabilir. Alternatif bunu da belirsiz saymaktı; provider kapalıyken bütün mesajlar `uncertain` görünürdü. Mesajın önceki bir denemesi belirsizse işaret kalır.
 
-**429'da neden bütün kanal:** Sınırı koyan provider'a başka mesajlarla yüklenmemek için. `channels.paused_until` veritabanında olduğundan bütün worker'lar uyar. Yeni süre öncekinden kısaysa bekleme kısalmaz. Alternatif yalnızca o mesajı bekletmekti; daha hızlı ama provider'ı zorlamayı sürdürürdü. 429 yazıldığı sırada yolda olan istekler yine de varır.
+### 429 bütün kanalı durdurur
 
-**Sonsuz bekleme:** Her mesajın onaydan 1 saat sonra dolan bir `deadline_at` değeri vardır. Süre dolunca, kanal beklemede olsa bile mesaj `failed` veya `maybe_accepted` ise `uncertain` olur. Geç kalmış bir kampanya mesajını göndermektense durmak tercih edildi.
+**Neden bütün kanal:** Sınırı koyan provider'a başka mesajlarla yüklenmemek için. Alternatif yalnızca o mesajı bekletmekti; daha hızlı ama provider'ı zorlamayı sürdürürdü. Diğer kanal etkilenmez.
+
+**Tek ifade:** Mesajın sonucu ve `channels.paused_until` aynı SQL ifadesinde yazılır; biri yazılıp diğeri kaybolmaz. Yeni süre öncekinden kısaysa `GREATEST` eskisini korur. Mesajı bu arada başka bir deneme aldıysa mesaj değişmez, kanal yine durur.
+
+**Alma:** Duran kanalda alma sorgusu mesaj seçmez ve slot kilitlemez. Sorgu 50 ms'de bir yine çalışır ve `paused_until` değerini de döner; başka bir worker'ın yazdığı duraklama ek sorgu olmadan böyle öğrenilir. Temizlik sürer, süresi dolan ve izni geri çekilen mesajlar kapanır.
+
+**Saat:** `paused_until` duvar saatidir ve atlayabilir (karar 7). Worker yeni bir değer görünce kalan süreyi kendi monotonik saatiyle de sayar. Kanal, ikisi de dolunca açılır.
+
+| Duraklama sırasında veritabanı saati | Sonuç |
+|---|---|
+| İleri atlar | Monotonik süre dolana kadar açılmaz |
+| Geri atlar | En çok atlama kadar geç açılır |
+
+**429 veritabanına yazılamazsa** onu alan worker kendi içinde yine durur. Diğer worker'lar bunu bilmez, sürer ve kendi 429'larını alabilir. Mesaj `sending` kalır, lease dolunca hak düşürerek kuyruğa döner.
+
+**Bedel:**
+- 429 yazıldığında yolda olan istekler yine varır. Diğer worker'lar duraklamayı en geç bir sonraki almada, yaklaşık 50 ms sonra görür; o arada aldıkları mesajlar da gider.
+- Saat, 429'un yazılması ile bir worker'ın onu görmesi arasında veya worker duraklama sırasında başlamadan önce ileri atlarsa o worker atlama kadar erken açar.
+- Hız düşer:
+
+| 4.551 mesaj, üç worker | 429 yok | 429 binde 5 (varsayılan) |
+|---|---|---|
+| **Ölçüm**, kanal başına | 83-84 mesaj/sn | 47-67 mesaj/sn, ortalama 55 |
+| **Ölçüm**, kanalın durduğu süre | - | Zamanın %42-67'si, ortalama %54 |
+| **Simülasyon**, kanal başına | 83 mesaj/sn | 53 mesaj/sn, kanal zamanın %63'ünde durur |
+| **Simülasyon**, yalnızca mesaj beklese | - | 77 mesaj/sn |
+
+Ölçüm 429 açıkken üç, kapalıyken bir kampanyadandır ve kanalın ilk %85'i gidene kadarki süreyi kapsar. Saniyede 100 istekte binde 5 oranı, kanal çalışırken ortalama iki saniyede bir 429 demektir; her biri kanalı 1-3 saniye durdurur (1 veya 2 saniyelik süre, tarihte 1 saniyelik pay). Mesajların %99'u 40-50 saniyede, sonuncusu 69, 139 ve 152. saniyede gitti: üst üste hata alan birkaç mesaj 80 saniyelik beklemeye kalır.
+
+**Ölçüldü:** Sayaçların 10 ms'de bir okunduğu iki denemedeki 43 duraklamanın hiçbirinde, 429 yazıldıktan 0,3 saniye sonrasından duraklama sonuna kadar provider'ın `received` sayacı artmadı. İlk 0,3 saniyede yolda olan toplam 135 istek vardı, bir duraklamada en çok 47. Provider o sırada yeniden başlatıldıysa bağlantı geç kurulduğu için yoldaki istekler 1,5 saniyeye kadar varmayı sürdürdü; bunlar duraklamadan önce alınmış mesajlardı, duraklama görüldükten sonra yeni mesaj alınmadı.
+
+**Sonsuz bekleme:** Her mesajın onaydan 1 saat sonra dolan bir `deadline_at` değeri vardır. Süre dolunca, kanal dururken bile mesaj `failed` veya `maybe_accepted` ise `uncertain` olur. Geç kalmış bir kampanya mesajını göndermektense durmak tercih edildi. **Bedel:** Provider 1 saatten uzun bir süre isterse, doğru veya yanlış, kampanyanın o kanaldaki kalan mesajları gitmez.
+
+### `Retry-After` nasıl okunur
 
 | `Retry-After` | Bekleme |
 |---|---|

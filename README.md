@@ -195,12 +195,13 @@ Worker mesajları kuyruktan alır, provider'a gönderir ve sonucu yazar. SMS ve 
 | `uncertain` | Beş deneme hakkı bitti, süre doldu, izin geri çekildi veya son deneme reddedildi, ama bir denemeyi provider kabul etmiş olabilir |
 | `skipped` | Kişi onaydan sonra iznini geri çekti |
 
-- **Tekrar deneme:** 5xx, zaman aşımı ve kopan bağlantıda mesaj 5, 20, 80 ve 320 saniye (±%20) aralıklarla en fazla 5 kez denenir. Bağlantı hiç kurulamadıysa ve 429'da 5 saniye sonra yeniden denenir, deneme hakkı düşmez; sınır onaydan sonraki 1 saattir. Her denemede aynı `Idempotency-Key` gider, provider mesajı ikinci kez oluşturmaz.
+- **Tekrar deneme:** 5xx, zaman aşımı ve kopan bağlantıda mesaj 5, 20, 80 ve 320 saniye (±%20) aralıklarla en fazla 5 kez denenir. Bağlantı hiç kurulamadıysa 5 saniye (±%20) sonra yeniden denenir, deneme hakkı düşmez; sınır onaydan sonraki 1 saattir. Her denemede aynı `Idempotency-Key` gider, provider mesajı ikinci kez oluşturmaz.
+- **429 gelirse:** Provider'ın `Retry-After` ile istediği süre boyunca o kanal bütün worker'larda durur, diğer kanal sürer. Deneme hakkı düşmez. Header yoksa veya geçersizse 5 saniye beklenir.
 - **Worker ölürse:** Yarım kalan mesajları en geç yaklaşık 15 saniye sonra başka bir worker alır.
 - **Worker durdurulursa:** Yeni mesaj almaz, yoldaki isteklerin sonucunu yazıp kapanır. En kötü durumda 8 saniye sürer.
 - **Veritabanı veya provider kapanırsa:** Worker çalışmayı sürdürür, geri gelince devam eder. Aynı hata log'a 30 saniyede en fazla bir satır yazılır.
 
-**Henüz yok:** 429 gelince kanalı durdurma. Provider'ın `Retry-After` süresi okunur ama henüz uygulanmaz; 429 alan mesaj her durumda 5 saniye bekler.
+**Hız:** Mock provider'ın varsayılan oranlarıyla kanal başına saniyede ortalama 55 mesaj ölçüldü. 429 kapatılınca (`PROVIDER_THROTTLE_RATE=0`) 83 oldu. Sebebi, her 429'un bütün kanalı 1-3 saniye durdurması: isteklerin binde 5'i 429 aldığı için kanal zamanın yaklaşık yarısında bekler.
 
 #### Üç worker ile deneme
 
@@ -226,24 +227,24 @@ docker compose exec provider wget -qO- http://127.0.0.1:8080/stats
 
 Bütün mesajlar bitince `accepted`, kanalın `sent` sayısına eşit olmalıdır. Sayaçlar bellektedir; provider yeniden başladıysa veya önceden gönderim yapıldıysa karşılaştırma tutmaz. `duplicates`, provider'ın zaten kabul ettiği mesajın yeniden gelmesidir, ikinci mesaj oluşturmaz.
 
-25 Aralık 2026'da 4.551 mesajla, mock provider'ın varsayılan hata oranlarıyla alınan sonuç (worker-1 gönderimin 5., worker-2 9. saniyesinde kapatıldı):
+26 Aralık 2026'da 4.551 mesajla, mock provider'ın varsayılan hata oranlarıyla alınan sonuç (worker-1 gönderimin 6., worker-2 9. saniyesinde kapatıldı):
 
 | | SMS | Email |
 |---|---|---|
 | `sent` | 2.197 | 2.354 |
 | `accepted` | 2.197 | 2.354 |
-| `received` | 2.312 | 2.484 |
-| `duplicates` | 37 | 47 |
+| `received` | 2.333 | 2.509 |
+| `duplicates` | 54 | 59 |
 | `max_per_second` | 100 | 100 |
 
-- Öldürülen worker'ın elinde kalan 2 mesajı kalan worker ikinci almada gönderdi.
-- `docker stop` 1,4 saniye sürdü, çıkış kodu 0.
-- Ölçüm, her tekrar 5 saniye sonrayken yapıldı. Artan beklemelerle hata alan son birkaç mesaj daha geç biter.
-- Kuyruk 54 saniyede bitti. Worker'lara dokunulmayan denemede 45 saniye sürdü, hız kanal başına saniyede yaklaşık 74 mesajdı.
+- Öldürülen worker'ın elinde kalan 1 mesaj ikinci almada gitti.
+- `docker stop` yoldaki istekleri beklediği için 5,7 saniye sürdü, çıkış kodu 0.
+- Mesajların %99'u 55 saniyede gitti. Üst üste hata alan son birkaç mesaj uzun beklemelere kaldı, kuyruk 155 saniyede bitti.
+- Worker'lara dokunulmayan üç denemede mesajların %99'u 40-50 saniyede gitti, kuyruk 69, 139 ve 152 saniyede bitti.
 
 ### Mock provider
 
-`POST /messages/sms` ve `POST /messages/email` isteklerini `Idempotency-Key` ile kabul eder. Kanal başına herhangi bir 1 saniyede 100'den fazla istek gelirse 429 döner. Bunun dışında rastgele hata üretir:
+`POST /messages/sms` ve `POST /messages/email` isteklerini `Idempotency-Key` ile kabul eder. Kanal başına herhangi bir 1 saniyede 100'den fazla istek gelirse 429 döner. Bunun dışında rastgele hata üretir. Dört oranın toplamı 1'i aşarsa provider başlamaz:
 
 | Davranış | Ortam değişkeni | Varsayılan |
 |---|---|---|
@@ -281,6 +282,7 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Mesaj onaylanan adrese gider. Kişi onaydan sonra telefonunu veya email'ini değiştirirse mesaj eski adrese gider; numara başkasına geçtiyse mesajı o kişi alır.
 - Verisi sık değişen bir sistemde onay sık sık yenilenmek zorunda kalır.
 - Provider'a çıkmış istek, izin geri çekilse de durdurulamaz.
+- Provider 429'da 1 saatten uzun bir süre isterse kampanyanın o kanaldaki kalan mesajları gitmez; süreleri dolar ve `failed` veya `uncertain` olurlar.
 - Email düz metindir, HTML desteklenmez.
 - Tek kişiselleştirme değişkeni `{{first_name}}`'dir. Ek alamaz (`{{first_name}}'e`) ve metinde başka süslü parantez kullanılamaz.
 - Yedek hitap sabittir ("Değerli Müşterimiz") ve her cümleye uymayabilir. 50 karakterden uzun isimlerin yerine de o yazılır.
