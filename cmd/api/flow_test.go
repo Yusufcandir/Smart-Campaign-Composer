@@ -201,6 +201,19 @@ func TestFromBriefToFinishedSending(t *testing.T) {
 		t.Errorf("kampanya listesi %+v", listed)
 	}
 
+	// /metrics aynı mesajları sayar.
+	numbers := call(t, "GET", api.URL+"/metrics", nil)
+	for _, line := range []string{
+		fmt.Sprintf(`campaign_messages{channel="sms",status="sent"} %d`, sms.Sent), `campaign_messages{channel="sms",status="skipped"} 1`,
+		fmt.Sprintf(`campaign_messages{channel="email",status="sent"} %d`, email.Sent), `campaign_messages{channel="email",status="failed"} 1`,
+		`campaign_messages{channel="sms",status="pending"} 0`, `campaign_channel_paused_seconds{channel="sms"} 0`,
+		`campaign_llm_calls_total{step="content",result="ok"} 1`, `campaign_llm_tokens_total{step="content",direction="output"} 0`,
+	} {
+		if !strings.Contains(numbers, "\n"+line+"\n") {
+			t.Errorf("/metrics içinde yok: %s\n%s", line, numbers)
+		}
+	}
+
 	// Kabul edilen adresler gönderilmiş görünenlerin aynısıdır ve her birine tek mesaj gitmiştir.
 	rows, _ := pool.Query(t.Context(), `SELECT channel || ' ' || destination FROM messages WHERE status = 'sent'`)
 	sent, err := pgx.CollectRows(rows, pgx.RowTo[string])

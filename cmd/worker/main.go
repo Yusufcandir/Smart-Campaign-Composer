@@ -1,7 +1,8 @@
-// Command worker onaylanan mesajları kuyruktan alıp provider'a gönderir ve sağlık durumunu bildirir.
+// Command worker onaylanan mesajları kuyruktan alıp provider'a gönderir; sağlık durumunu ve gönderim sayaçlarını bildirir.
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/metrics"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/service"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/worker"
 )
@@ -38,8 +40,6 @@ func run() error {
 	}
 	defer pool.Close() // en son: yoldaki mesajların sonucu yazılmış olmalı
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", service.Health(pool.Ping))
 	ln, err := net.Listen("tcp", ":8080")
 	if err != nil {
 		return err
@@ -47,10 +47,19 @@ func run() error {
 
 	var sending sync.WaitGroup
 	sending.Go(func() { worker.Run(ctx, pool, provider) })
-	err = service.Serve(ctx, ln, mux)
+	err = service.Serve(ctx, ln, addresses(pool.Ping))
 	stop() // Serve hatayla döndüyse gönderim de dursun
 	sending.Wait()
 	return err
+}
+
+func addresses(ping func(context.Context) error) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", service.Health(ping))
+	mux.HandleFunc("GET /metrics", metrics.Handler(func(context.Context) ([]*metrics.Metric, error) {
+		return []*metrics.Metric{worker.Attempts}, nil
+	}))
+	return mux
 }
 
 // providerURL yanlış ayarı açılışta yakalar; yoksa bütün mesajlar bir saat denenip düşerdi.

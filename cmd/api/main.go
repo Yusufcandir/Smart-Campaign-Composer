@@ -1,5 +1,5 @@
 // Command api HTTP API'sidir: brief'ten kitle ve içerik üretip kampanya olarak kaydeder,
-// önizlemesini, gönderim durumunu ve son kampanyaları gösterir, sağlık durumunu bildirir. Arayüzün dosyalarını da o verir.
+// önizlemesini, gönderim durumunu ve son kampanyaları gösterir, sağlık durumunu ve metrikleri bildirir. Arayüzün dosyalarını da o verir.
 package main
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/generate"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/metrics"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/service"
 )
@@ -64,7 +65,11 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, page *page, client llm.Clie
 			return campaign.Create(ctx, pool, d)
 		},
 	}
-	return routes(page, service.Health(pool.Ping), config(client, model), generate.Handler(ctx, generator),
+	numbers := metrics.Handler(func(ctx context.Context) ([]*metrics.Metric, error) {
+		stored, err := campaign.Metrics(ctx, pool)
+		return append(stored, generate.Calls, llm.Tokens), err
+	})
+	return routes(page, service.Health(pool.Ping), numbers, config(client, model), generate.Handler(ctx, generator),
 		campaign.List(pool), campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Status(pool))
 }
 
@@ -100,10 +105,11 @@ func config(client llm.Client, model string) http.HandlerFunc {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(page *page, health, config, generate, listCampaigns, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
+func routes(page *page, health, metrics, config, generate, listCampaigns, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	page.register(mux)
 	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /metrics", metrics)
 	mux.HandleFunc("GET /api/config", config)
 	mux.HandleFunc("POST /api/generate", generate)
 	mux.HandleFunc("GET /api/campaigns", listCampaigns)

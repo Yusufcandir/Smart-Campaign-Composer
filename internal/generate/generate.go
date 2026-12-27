@@ -12,6 +12,7 @@ import (
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/metrics"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
@@ -27,6 +28,12 @@ const (
 	busyWait    = 2 * time.Second  // retry-after yoksa
 	maxBusyWait = 10 * time.Second // retry-after bundan uzunsa beklenmez, hata gösterilir
 )
+
+// Calls LLM denemelerini sonucuna göre sayar. Hata türleri kind'ın attempt'ten çıkabilen değerleridir.
+var Calls = metrics.New("counter", "campaign_llm_calls_total", "LLM attempts by step and result.",
+	metrics.Label{Name: "step", Values: []string{"segment", "content"}},
+	metrics.Label{Name: "result", Values: []string{"ok", "invalid_output", "unsupported", "unknown_brief", "busy",
+		"refused", "permanent", "timeout", "canceled", "other"}})
 
 // Generator iki LLM çağrısını, doğrulamayı ve yeniden denemeyi yürütür.
 type Generator struct {
@@ -105,7 +112,7 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 		rule    *segment.Rule
 		ignored []string
 	)
-	err := attempt(ctx, segmentTimeout, emit, llm.Request{Brief: brief}, g.Client.Segment,
+	err := attempt(ctx, "segment", segmentTimeout, emit, llm.Request{Brief: brief}, g.Client.Segment,
 		func(output string) (err error) {
 			rule, ignored, err = segment.Parse([]byte(output))
 			var unsupported *segment.UnsupportedError
@@ -184,7 +191,7 @@ func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNa
 	// Tek sorunu uzunluk olan metin elle kısaltılabilir, bu yüzden saklanır.
 	var best *contentEvent
 	bestExcess := math.MaxInt
-	err := attempt(ctx, contentTimeout, emit, req, call, func(output string) error {
+	err := attempt(ctx, "content", contentTimeout, emit, req, call, func(output string) error {
 		content, err := parseContent(brief, output)
 		if err != nil {
 			return err
@@ -211,7 +218,7 @@ func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNa
 
 // attempt çağrıyı en fazla iki kez dener. check çıktıyı doğrular; *invalidError dönerse
 // çıktı ve nedeni ikinci denemede modele verilir.
-func attempt(ctx context.Context, timeout time.Duration, emit func(string, any), req llm.Request,
+func attempt(ctx context.Context, step string, timeout time.Duration, emit func(string, any), req llm.Request,
 	call func(context.Context, llm.Request) (string, error), check func(output string) error) error {
 	for n := 1; ; n++ {
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -221,8 +228,11 @@ func attempt(ctx context.Context, timeout time.Duration, emit func(string, any),
 			err = check(output)
 		}
 		if err == nil {
+			Calls.Add(1, step, "ok")
 			return nil
 		}
+		// İptalden önce: yarıda kalan deneme de sayılır.
+		Calls.Add(1, step, kind(err))
 		if ctx.Err() != nil { // sayfa kapandı veya sunucu kapanıyor
 			return context.Cause(ctx)
 		}

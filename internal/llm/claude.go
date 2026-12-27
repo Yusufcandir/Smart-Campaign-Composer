@@ -17,6 +17,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/metrics"
 )
 
 // DefaultModel LLM_MODEL verilmediğinde kullanılır.
@@ -41,6 +42,11 @@ var (
 	segmentSchema = mustSchema(segmentSchemaJSON)
 	contentSchema = mustSchema(contentSchemaJSON)
 )
+
+// Tokens Claude'un bildirdiği tokenları sayar; düşünme output'un içindedir. Mock saymaz.
+var Tokens = metrics.New("counter", "campaign_llm_tokens_total", "Tokens reported by Claude by step and direction.",
+	metrics.Label{Name: "step", Values: []string{"segment", "content"}},
+	metrics.Label{Name: "direction", Values: []string{"input", "output"}})
 
 // Claude gerçek Claude API istemcisidir.
 type Claude struct {
@@ -136,6 +142,10 @@ func (c *Claude) call(ctx context.Context, name string, effort anthropic.OutputC
 			thinking = event.Usage.OutputTokensDetails.ThinkingTokens
 		}
 	}
+
+	// Hata veren ve yarıda kopan çağrının bilinen tokenları da faturadadır.
+	Tokens.Add(inTokens, name, "input")
+	Tokens.Add(outTokens, name, "output")
 
 	attrs := []slog.Attr{slog.String("call", name), slog.String("model", c.model),
 		slog.Int64("ms", time.Since(start).Milliseconds()), slog.Int64("input_tokens", inTokens),

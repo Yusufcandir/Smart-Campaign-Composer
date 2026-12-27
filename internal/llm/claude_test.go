@@ -317,6 +317,58 @@ func TestClaudeStopsWithContext(t *testing.T) {
 	}
 }
 
+// Hata veren ve yarıda kopan çağrının o ana kadar bildirilen tokenları da sayılır.
+func TestTokensAreCounted(t *testing.T) {
+	read := func() (n [4]int64) {
+		for i, l := range [][]string{{"segment", "input"}, {"segment", "output"}, {"content", "input"}, {"content", "output"}} {
+			n[i] = Tokens.Value(l...)
+		}
+		return n
+	}
+	cut := func(events ...string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			sse(w, events...)
+			panic(http.ErrAbortHandler)
+		}
+	}
+	hang := func(w http.ResponseWriter, r *http.Request) {
+		sse(w, messageStart, textStart, textDelta("{"))
+		<-r.Context().Done()
+	}
+	for _, tt := range []struct {
+		name    string
+		handler http.HandlerFunc
+		in, out int64
+	}{
+		{"tamamlanan", streams(messageStart, textStart, textDelta("{}"), ends("end_turn"), messageStop), 120, 45},
+		{"ret", streams(messageStart, ends("refusal"), messageStop), 120, 45},
+		{"max_tokens", streams(messageStart, ends("max_tokens"), messageStop), 120, 45},
+		{"metin gelirken kopan", cut(messageStart, textStart, textDelta("{")), 120, 1},
+		{"son sayıdan sonra kopan", cut(messageStart, textStart, textDelta("{}"), ends("end_turn")), 120, 45},
+		{"stream içinde hata", streamError("overloaded_error", ""), 120, 1},
+		{"süresi dolan", hang, 120, 1},
+		{"başlamadan reddedilen", apiError(429, "rate_limit_error", ""), 0, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newFakeAPI(t, tt.handler)
+			for i, call := range []func(context.Context){
+				func(ctx context.Context) { api.Segment(ctx, Request{Brief: "b"}) },
+				func(ctx context.Context) { api.Content(ctx, Request{Brief: "b"}, func(string) {}) },
+			} {
+				ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+				want := read()
+				want[2*i] += tt.in
+				want[2*i+1] += tt.out
+				call(ctx)
+				cancel()
+				if got := read(); got != want {
+					t.Errorf("çağrı %d: %v, beklenen %v", i, got, want)
+				}
+			}
+		})
+	}
+}
+
 // Kullanıcının bilgisayarındaki Claude ayarları uygulamayı başka adrese yönlendirmemeli.
 func TestClaudeIgnoresSDKEnvironment(t *testing.T) {
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "ortamdaki-token")

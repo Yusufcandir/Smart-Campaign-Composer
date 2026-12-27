@@ -1,6 +1,19 @@
 package main
 
-import "testing"
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestMetricsAddress(t *testing.T) {
+	rec := httptest.NewRecorder()
+	addresses(nil).ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	body := rec.Body.String()
+	if rec.Code != 200 || strings.Count(body, "\ncampaign_send_attempts_total{") != 12 {
+		t.Errorf("durum %d:\n%s", rec.Code, body)
+	}
+}
 
 func TestProviderURL(t *testing.T) {
 	for raw, want := range map[string]string{

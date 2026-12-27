@@ -10,8 +10,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/dbtest"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 )
+
+// Veritabanı yokken LLM sayaçları da yazılmaz; eksik cevap tam sanılırdı.
+func TestMetricsWithoutDatabase(t *testing.T) {
+	pool := dbtest.New(t)
+	api := newAPI(t.Context(), pool, &page{}, llm.Mock{}, llm.MockName)
+	pool.Close()
+	rec := httptest.NewRecorder()
+	api.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	if rec.Code != 503 || strings.Contains(rec.Body.String(), "campaign_") {
+		t.Errorf("durum %d:\n%s", rec.Code, rec.Body)
+	}
+}
 
 func TestNewLLM(t *testing.T) {
 	tests := []struct {
@@ -50,7 +63,7 @@ func TestConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			routes(&page{}, none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none, none, none).
+			routes(&page{}, none, none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none, none, none).
 				ServeHTTP(rec, httptest.NewRequest("GET", "/api/config", nil))
 			var got map[string]any // bilinmeyen bir alan eklenirse de görülsün
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
@@ -100,7 +113,7 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
-			handler := routes(&page{}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
+			handler := routes(&page{}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
 				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {

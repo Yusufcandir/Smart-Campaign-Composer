@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/metrics"
 )
 
 const (
@@ -17,6 +18,12 @@ const (
 	cleanupDelay = time.Second
 	logDelay     = 30 * time.Second // aynı hata için iki satır arası
 )
+
+var results = []string{Sent: "sent", Rejected: "rejected", Unknown: "unknown", Unreachable: "unreachable", Throttled: "throttled", Unsent: "unsent"}
+
+// Attempts bu sürecin gönderim denemelerini sonucuna göre sayar.
+var Attempts = metrics.New("counter", "campaign_send_attempts_total", "Send attempts of this worker by channel and result.",
+	metrics.Label{Name: "channel", Values: []string{"sms", "email"}}, metrics.Label{Name: "result", Values: results})
 
 // Run ctx iptal olana kadar kuyruktaki mesajları gönderir. Sonra yeni mesaj almaz, başlamış
 // denemelerin bitip slotlarının boşalmasını bekler. En kötü durumda sendTimeout+finishTimeout,
@@ -50,6 +57,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, providerURL string) {
 								errs.add("retry_after", r.RetryAfterError)
 							}
 						}
+						Attempts.Add(1, channel, results[r.Outcome])
 						if err := q.Finish(ctx, d, r); err != nil {
 							errs.add("finish", campaign.ErrorKind(err))
 						}

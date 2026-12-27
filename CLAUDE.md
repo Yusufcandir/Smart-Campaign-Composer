@@ -24,10 +24,11 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email sınırları, metindeki oran ve bağlantıları bulma
 - `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi, sonucun kaydettirilmesi ve `POST /api/generate` olay akışı
-- `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay, mesajların kuyruğa yazılması, gönderim durumu ve son kampanyaların listesi; `/api/campaigns` altındaki endpoint'ler
+- `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay, mesajların kuyruğa yazılması, gönderim durumu, son kampanyaların listesi ve metriklerin veritabanından okunan kısmı; `/api/campaigns` altındaki endpoint'ler
 - `internal/worker`: mesajı hız slotuyla birlikte alma, provider'a tek HTTP isteğiyle gönderme, sonucu yazma, 429'da kanalı durdurma, lease ve süre temizliği; `Run` bunları kapanma sinyaline kadar döngüde çalıştırır
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir
+- `internal/metrics`: sabit etiketli sayaçlar ve `GET /metrics` cevabı; sayaçlar sayıldıkları pakettedir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docs/gercek-claude-denemeleri`: gerçek Claude denemelerinin ham çıktıları; kanıttır, değiştirilmez
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler

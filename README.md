@@ -80,8 +80,8 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | Arayüz (`/` ve `/campaigns/{id}`), `GET /api/config`, `POST /api/generate`, `GET /api/campaigns`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve`, `GET /api/campaigns/{id}/status` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
-| `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check, yalnızca Docker ağı içinde |
+| `api` | Arayüz (`/` ve `/campaigns/{id}`), `GET /api/config`, `POST /api/generate`, `GET /api/campaigns`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve`, `GET /api/campaigns/{id}/status`, `GET /metrics` (aşağıda) ve `GET /healthz`; son ikisi veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check ve [`GET /metrics`](#metrikler), yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
 | `postgres` | PostgreSQL 17, veriler `pgdata` volume'unda |
@@ -330,6 +330,57 @@ Bütün mesajlar bitince `accepted`, kanalın `sent` sayısına eşit olmalıdı
 - `docker stop` yoldaki istekleri beklediği için 5,7 saniye sürdü, çıkış kodu 0.
 - Mesajların %99'u 55 saniyede gitti. Üst üste hata alan son birkaç mesaj uzun beklemelere kaldı, kuyruk 155 saniyede bitti.
 - Worker'lara dokunulmayan üç denemede mesajların %99'u 40-50 saniyede gitti, kuyruk 69, 139 ve 152 saniyede bitti.
+
+### Metrikler
+
+API ve worker sayılarını Prometheus'un metin biçiminde verir. Prometheus kurulu değildir, sayılar komutla okunur.
+
+API:
+
+```sh
+curl http://localhost:8080/metrics
+```
+
+Worker (adresi yalnızca Docker ağındadır):
+
+```sh
+docker compose exec worker wget -qO- http://127.0.0.1:8080/metrics
+```
+
+| Metrik | Nerede | Anlamı |
+|---|---|---|
+| `campaign_messages{channel,status}` | API | Bütün kampanyaların şu anki mesaj sayısı. `status` [Gönderim](#gönderim) tablosundaki `messages.status` değeridir |
+| `campaign_channel_paused_seconds{channel}` | API | 429 yüzünden duran kanalın kaç saniye sonra açılacağı, durmuyorsa 0 |
+| `campaign_llm_calls_total{step,result}` | API | LLM denemeleri; yeniden deneme ayrıca sayılır, mock da sayılır. `step`: `segment` kitle, `content` metin |
+| `campaign_llm_tokens_total{step,direction}` | API | Claude'un bildirdiği tokenlar; `input` girdi, `output` düşünme dahil çıktı |
+| `campaign_send_attempts_total{channel,result}` | Worker | Bu worker'ın gönderim denemeleri |
+
+| LLM `result` | Anlamı |
+|---|---|
+| `ok` | Çıktı kurallara uydu |
+| `invalid_output` | Çıktı kurallara uymadı |
+| `unsupported` | Brief'te desteklenmeyen bir koşul var |
+| `unknown_brief` | Mock LLM brief'i tanımadı |
+| `busy` | 429 veya 529 |
+| `refused` | Model yazmayı reddetti |
+| `permanent` | Key, model adı, bakiye veya harcama sınırı sorunu |
+| `timeout` | Süre doldu |
+| `canceled` | Sayfa veya sunucu kapandı, deneme yarıda kaldı |
+| `other` | Bağlantı koptu, yanıt yarım kaldı veya Claude geçici hata verdi |
+
+| Gönderim `result` | Anlamı |
+|---|---|
+| `sent` | Provider kabul etti |
+| `rejected` | 429 dışındaki 4xx |
+| `unknown` | 5xx, zaman aşımı veya kopan bağlantı; provider kabul etmiş olabilir |
+| `unreachable` | Bağlantı kurulamadı |
+| `throttled` | 429 |
+| `unsent` | Süre dolduğu veya worker kapandığı için istek hiç çıkmadı |
+
+- **Sıfırlanma:** `_total` ile biten sayaçlar bellektedir, servis yeniden başlayınca sıfırlanır. Diğer ikisi her istekte veritabanından okunur.
+- **Birden fazla worker:** Her worker yalnızca kendi denemelerini sayar. Yukarıdaki komut ilkini okur, ikincisi için `docker compose exec --index 2 worker ...` yazılır.
+- **Tokenlar:** Mock LLM ile hep 0'dır. Gerçek sayı faturadan düşük kalabilir: bağlantı yarıda kesilirse Claude son çıktı sayısını gönderemez, yalnızca o ana kadar bildirdiği sayılır.
+- **Hata:** API veritabanını 5 saniyede okuyamazsa 503 döner ve hiçbir sayı yazmaz. Worker'ın cevabı veritabanına bağlı değildir.
 
 ### Mock provider
 

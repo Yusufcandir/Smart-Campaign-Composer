@@ -1095,3 +1095,62 @@ Kampanya listesi de aynı indeksi kullanır. **Ölçüldü** (aynı gün ve sür
 **Test süre beklemez.** Sorunlar test onları kaldırana kadar sürer, durum ancak değişmez hâle gelince denetlenir; artan bekleme veritabanında öne alınır. **Neden:** "2 saniyelik duraklamayı yakala" gibi bir denetim yavaş bilgisayarda kaçırılırdı. Beklemelerin kendisini worker'ın testleri denetler. **Ölçüldü:** 735 mesajla yaklaşık 8 saniye, işlemcinin yarısı verildiğinde 8,3 saniye.
 
 **Bedel:** Worker testte ayrı süreç değildir, compose ayarları ve sayfa bu testin dışındadır.
+
+## 19. Metrikler
+
+`GET /metrics` API'de ve worker'da vardır. Metriklerin anlamı README'dedir.
+
+### Neden bu metrikler
+
+Mesaj ve duraklama sayıları veritabanından okunur, çünkü bütün worker'lar için doğru olan tek yer orasıdır. LLM denemeleri, tokenlar ve gönderim denemeleri veritabanında tutulmaz, bu yüzden bellekte sayılır.
+
+**Bedel:** Bellekteki sayaçlar yeniden başlayınca sıfırlanır. Prometheus `rate()` ile bunu telafi eder, elle okuyan kişi bilmelidir.
+
+### Nerede sayılır
+
+- **LLM denemesi:** `attempt` içinde, çıktı doğrulandıktan sonra ve iptal denetiminden önce, her denemede bir kez. Böylece kurallara uymayan çıktı `ok` sayılmaz, sayfa veya sunucu kapanınca yarıda kalan deneme de sayılır.
+- **Token:** Claude istemcisinde, hata denetiminden önce. Hata veren ve yarıda kopan çağrının o ana kadar bildirilen tokenları da sayılır. **Bedel:** Claude çıktı toplamını yanıtın sonunda bildirir; çağrı ondan önce koparsa sayaç faturadan düşük kalır.
+- **Gönderim:** Worker'da, sonuç veritabanına yazılmadan önce. Veritabanı o anda kapalıysa da deneme sayılır.
+
+### Etiketler sabit listeden
+
+Bütün etiket değerleri kodda yazılıdır ve hepsi 0 olsa da cevapta yer alır. Listede olmayan bir değer sayılmaz, loga yalnızca metriğin adı yazılır.
+
+**Neden:** Brief, adres veya hata metni metriğe sızamaz ve cevabın boyutu değişmez. Baştan 0 yazılan sayaçta ilk hata da artış olarak görünür. Mesaj durumlarının ve kanalların şemayla aynı olduğunu bir test denetler.
+
+### Paket yok
+
+**Alternatif:** `prometheus/client_golang`. Beş metrik için birkaç paket birden getirirdi; gereken biçim metrik başına iki açıklama satırı ve sayılardır. **Bedel:** Süre dağılımı (histogram) gerekirse paket eklemek daha doğru olur. Biçim `promtool check metrics` (Prometheus 3.5.0) ile bir kez elle denetlendi, `make test` bunu yapmaz.
+
+### Veritabanı okunamazsa 503
+
+LLM sayaçları bellekte olsa da yazılmaz. **Neden:** Eksik bir cevap tam sanılabilir, okunamayan mesaj sayısı 0 gibi görünebilirdi. **Bedel:** Veritabanı kapalıyken LLM sayaçları da okunamaz. Süre sınırı 5 saniyedir, Prometheus'un varsayılan 10 saniyesinden kısadır.
+
+### Mesaj sayımı için yeni indeks yok
+
+Sorgu bütün `messages` tablosunu okur. **Ölçüldü** (27 Aralık 2026, PostgreSQL 17.12, 1,2 milyon mesaj, 387 MB tablo, veri bellekte):
+
+| | Süre |
+|---|---|
+| Bugünkü şema (PostgreSQL iki yardımcı süreç kullanır) | 107 ms |
+| Yardımcı süreç olmadan | 251 ms |
+| `(channel, status)` indeksiyle | 61 ms |
+
+**Neden:** 15 saniyede bir okunan bir sayı için 107 ms yeterlidir; indeks ise her durum değişikliğinde yazmayı pahalılaştırırdı. **Bedel:** Süre bütün kampanyaların toplam mesajıyla büyür. Veri diskten okunurken ölçülmedi.
+
+### Worker'ın adresi dışarı açılmaz
+
+Birden fazla worker aynı portu bilgisayara açamaz, okumak için de gerekmez.
+
+### Karşılaştırma
+
+3.350 mesajlık bir kampanya mock LLM ve mock provider'ın varsayılan hata oranlarıyla bitirildi (27 Aralık 2026):
+
+| | SMS | Email |
+|---|---|---|
+| `campaign_messages`, `sent` | 1.621 | 1.729 |
+| Veritabanında `sent`, provider'da `accepted` | 1.621 | 1.729 |
+| Worker: `sent` + `unknown` + `throttled` | 1.621 + 77 + 7 = 1.705 | 1.729 + 99 + 9 = 1.837 |
+| Provider'da `received` | 1.705 | 1.837 |
+
+Fark çıkmadı. Şu durumlarda çıkar: `unreachable` ve `unsent` provider'a hiç ulaşmaz; provider veya worker yeniden başlarsa kendi sayacı sıfırlanır; öldürülen worker'ın yoldaki istekleri yalnızca provider'da sayılır.
