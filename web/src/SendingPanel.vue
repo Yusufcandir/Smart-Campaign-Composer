@@ -27,13 +27,15 @@ const note = computed(() => {
   return state.value === 'Sırada' ? 'Varsa önceki mesajlar bitince başlar.' : ''
 })
 
+const later = (seconds: number) => (seconds < 60 ? `${seconds} sn sonra` : `yaklaşık ${Math.round(seconds / 60)} dk sonra`)
+
 // Süreler cevabın geldiği ana göredir; bağlantı kopukken yanlış olacakları için yazılmaz.
 function wait(c: ChannelStatus) {
   if (failures.value || !open(c)) return ''
-  if (c.paused_seconds) return `Hız sınırı doldu, ${c.paused_seconds} sn sonra devam eder`
+  if (c.paused_seconds) return `Hız sınırı doldu, ${later(c.paused_seconds)} devam eder`
   if (c.waiting || c.sending) return ''
-  const when = c.next_retry_seconds ? `${c.next_retry_seconds} sn sonra` : 'birazdan'
-  return c.retrying === 1 ? `1 mesaj ${when} yeniden denenecek` : `${count(c.retrying)} mesaj yeniden denenecek, ilki ${when}`
+  const when = c.next_retry_seconds ? later(c.next_retry_seconds) : 'birazdan'
+  return c.retrying === 1 ? `1 mesaj ${when} yeniden denenecek` : `İlk yeniden deneme ${when}`
 }
 
 let timer = 0
