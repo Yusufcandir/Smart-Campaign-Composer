@@ -1,5 +1,5 @@
 // Command api HTTP API'sidir: brief'ten kitle ve içerik üretip kampanya olarak kaydeder,
-// önizlemesini gösterir, sağlık durumunu bildirir. Arayüzün dosyalarını da o verir.
+// önizlemesini ve gönderim durumunu gösterir, sağlık durumunu bildirir. Arayüzün dosyalarını da o verir.
 package main
 
 import (
@@ -44,6 +44,16 @@ func run() error {
 
 	client, model := newLLM(os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("LLM_MODEL"))
 	slog.Info("llm selected", "model", model)
+
+	ln, err := net.Listen("tcp", ":8080")
+	if err != nil {
+		return err
+	}
+	return service.Serve(ctx, ln, newAPI(ctx, pool, page, client, model))
+}
+
+// newAPI bütün adresleri gerçek veritabanına ve LLM'e bağlar. ctx iptal olunca süren üretim durur.
+func newAPI(ctx context.Context, pool *pgxpool.Pool, page *page, client llm.Client, model string) http.Handler {
 	generator := &generate.Generator{
 		Client: client,
 		Model:  model,
@@ -54,13 +64,8 @@ func run() error {
 			return campaign.Create(ctx, pool, d)
 		},
 	}
-
-	ln, err := net.Listen("tcp", ":8080")
-	if err != nil {
-		return err
-	}
-	return service.Serve(ctx, ln, routes(page, service.Health(pool.Ping), config(client, model), generate.Handler(ctx, generator),
-		campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool)))
+	return routes(page, service.Health(pool.Ping), config(client, model), generate.Handler(ctx, generator),
+		campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Status(pool))
 }
 
 // newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
@@ -95,7 +100,7 @@ func config(client llm.Client, model string) http.HandlerFunc {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(page *page, health, config, generate, getCampaign, editCampaign, approveCampaign http.HandlerFunc) http.Handler {
+func routes(page *page, health, config, generate, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	page.register(mux)
 	mux.HandleFunc("GET /healthz", health)
@@ -104,5 +109,6 @@ func routes(page *page, health, config, generate, getCampaign, editCampaign, app
 	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/versions", editCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/approve", approveCampaign)
+	mux.HandleFunc("GET /api/campaigns/{id}/status", campaignStatus)
 	return http.NewCrossOriginProtection().Handler(mux)
 }

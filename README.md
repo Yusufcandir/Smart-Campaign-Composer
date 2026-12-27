@@ -112,7 +112,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 
 ### Kampanya metni üretme
 
-`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 döner. Baştaki ve sondaki boşluklar sayılmaz, emoji 1 karakterdir. Başka bir sitenin sayfasından gelen istek 403 alır.
+`POST /api/generate`, `{"brief": "..."}` alır ve sonucu olay akışı (SSE) olarak döner. Brief boşsa veya 2.000 karakterden uzunsa stream başlamadan 400 ve `{"code": "bad_request", "message": "..."}` döner. Baştaki ve sondaki boşluklar sayılmaz, emoji 1 karakterdir. Başka bir sitenin sayfasından gelen istek 403 alır.
 
 ```sh
 curl -N http://localhost:8080/api/generate -d '{"brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır."}'
@@ -238,6 +238,33 @@ Worker mesajları kuyruktan alır, provider'a gönderir ve sonucu yazar. SMS ve 
 - **Worker ölürse:** Yarım kalan mesajları en geç yaklaşık 15 saniye sonra başka bir worker alır.
 - **Worker durdurulursa:** Yeni mesaj almaz, yoldaki isteklerin sonucunu yazıp kapanır. En kötü durumda 8 saniye sürer.
 - **Veritabanı veya provider kapanırsa:** Worker çalışmayı sürdürür, geri gelince devam eder. Aynı hata log'a 30 saniyede en fazla bir satır yazılır.
+
+Bir kampanyanın gönderim durumunu görmek için:
+
+```sh
+curl http://localhost:8080/api/campaigns/1/status
+```
+
+```json
+{"finished": false, "channels": [
+  {"channel": "sms", "total": 362, "waiting": 262, "sending": 1, "retrying": 7, "sent": 92,
+   "failed": 0, "uncertain": 0, "skipped": 0, "paused_seconds": 3, "next_retry_seconds": 0},
+  {"channel": "email", "total": 373, "waiting": 273, "sending": 1, "retrying": 2, "sent": 97,
+   "failed": 0, "uncertain": 0, "skipped": 0, "paused_seconds": 1, "next_retry_seconds": 0}]}
+```
+
+| Alan | Anlamı |
+|---|---|
+| `finished` | Gönderilecek mesaj kalmadıysa `true` |
+| `channels` | Mesajı olan kanallar. Kapalı kanal ve kimseye ulaşılamayan kanal listede yoktur |
+| `waiting` | Henüz hiç alınmamış mesaj |
+| `sending` | Bir worker'ın elinde, provider'ın yanıtı bekleniyor |
+| `retrying` | En az bir kez alındı ve yeniden denenecek. 429 alanlar da buradadır |
+| `sent`, `failed`, `uncertain`, `skipped` | Yukarıdaki tablodaki son durumlar |
+| `paused_seconds` | Provider 429 döndüğü için kanalın daha kaç saniye duracağı, durmuyorsa `null`. Duraklama kanalın bütün kampanyalarında görünür |
+| `next_retry_seconds` | Sırası en yakın tekrara kalan saniye, tekrar bekleyen yoksa `null` |
+
+Yedi sayının toplamı her zaman `total`'e eşittir. Kampanya yoksa 404 `not_found`, onaylanmadıysa 409 `not_approved` döner. Sayfa bu bilgiyi henüz göstermez.
 
 **Hız:** Mock provider'ın varsayılan oranlarıyla kanal başına saniyede ortalama 55 mesaj ölçüldü. 429 kapatılınca (`PROVIDER_THROTTLE_RATE=0`) 83 oldu. Sebebi, her 429'un bütün kanalı 1-3 saniye durdurması: isteklerin binde 5'i 429 aldığı için kanal zamanın yaklaşık yarısında bekler.
 

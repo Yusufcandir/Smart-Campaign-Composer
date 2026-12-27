@@ -28,7 +28,7 @@ func site(t *testing.T, dir fs.FS) http.Handler {
 		t.Fatal(err)
 	}
 	none := func(http.ResponseWriter, *http.Request) {}
-	return routes(p, none, none, none, none, none, none)
+	return routes(p, none, none, none, none, none, none, none)
 }
 
 func visit(h http.Handler, method, path string, header ...string) *httptest.ResponseRecorder {

@@ -1004,3 +1004,52 @@ Bileşenler `make test` içinde sahte bir tarayıcı ortamında (jsdom) sınanı
 **Alternatif:** Playwright. Gerçek düzeni ve klavyeyi sınardı, ama ayrı bir tarayıcı imajı indirir ve testleri uzatırdı.
 
 **Bedel:** Görünüm veya klavye kullanımı bozulursa `make test` bunu yakalamaz.
+
+## 18. Gönderim durumu
+
+`GET /api/campaigns/{id}/status` kampanyanın kanal başına mesaj sayılarını ve duraklamayı döner.
+
+### Hangi mesaj hangi sayıda
+
+| Alan | `messages` satırı |
+|---|---|
+| `waiting` | `pending` ve `claim_no = 0` |
+| `sending` | `sending` |
+| `retrying` | `pending` ve `claim_no > 0` |
+| `sent`, `failed`, `uncertain`, `skipped` | Aynı adlı durum |
+
+**Neden `attempts` değil `claim_no`:** 429 ve kurulamayan bağlantı deneme hakkını geri verir (karar 8). O mesaj denendiği hâlde `attempts` 0 kalır ve hiç denenmemiş gibi görünürdü. `claim_no` her almada artar, geri alınmaz. **Bedel:** İstek çıkmadan kuyruğa dönen mesaj da, örneğin worker kapanırken, `retrying` sayılır.
+
+**`skipped` ayrı sayılır.** Sayılmasaydı toplam `total`'i tutmazdı ve gönderim eksik bitmiş görünürdü.
+
+**Bitiş** ayrı bir alanda tutulmaz, `waiting`, `sending` ve `retrying` sıfırsa kampanya bitmiştir. **Alternatif:** `campaigns` tablosunda bir bitiş zamanı. Son mesajı kapatan worker'ın onu da yazması gerekirdi ve iki kayıt birbirinden ayrılabilirdi.
+
+**Kapalı kanal cevapta yoktur**, çünkü mesajı yoktur. **Alternatif:** Sıfırlarla döndürmek; hiç gönderilmeyen kanal bitmiş gibi görünürdü.
+
+### Duraklama
+
+`paused_seconds` `channels.paused_until` değerinden, veritabanının saatiyle hesaplanır; tarih değil kalan saniye döner. **Neden:** Bu değeri de aynı saat yazar. Tarayıcının saati yanlışsa tarihten hesaplanan süre yanlış çıkardı. Süre yukarı yuvarlanır, geçince `null` olur.
+
+Duraklama kampanyanın değil kanalındır, o kanaldan gönderen bütün kampanyalarda aynı görünür. **Bedel:** Veritabanının saati duraklama sırasında ileri atlarsa cevap `null` olur ama worker kendi saatiyle durmayı sürdürür (karar 8); 429 veritabanına yazılamadıysa duraklama hiç görünmez.
+
+### Yeni indeks yok
+
+Sorgu `messages_once_per_user_and_channel` indeksiyle kampanyanın mesajlarını bulur ve sayar. **Ölçüldü** (27 Aralık 2026, PostgreSQL 17.12, 568.000 mesaj, veri bellekte):
+
+| | Bugünkü şema | `(campaign_id, channel, status)` ve sorgunun okuduğu diğer sütunlar |
+|---|---|---|
+| 4.600 mesajlık kampanya | 4,7 ms | 2,4 ms |
+| 200.000 mesajlık kampanya | 119 ms | 80 ms |
+| 100 mesajı alıp geri koymak | 8 ms | 34 ms |
+
+**Neden:** Seed verisinin boyutunda indeks yaklaşık 2 ms kazandırır, her mesajın durum değişikliğini ise pahalılaştırır. Yazma ölçümü aynı satırları tekrar tekrar değiştirdi, gerçek fark daha küçük olabilir.
+
+**Bedel:** Süre kampanyanın mesaj sayısıyla büyür. Yüz binlerce mesajlık kampanyalarda sayaçları ayrı tutmak gerekir.
+
+### Uçtan uca test
+
+`cmd/api/flow_test.go` brief'ten gönderimin bitişine kadar bütün yolu gerçek adreslerden, gerçek worker koduyla ve PostgreSQL ile geçer; yalnızca LLM ve provider sahtedir. Provider bilerek 429, 500 ve 400 döner, bir mesajı kabul edip bağlantıyı koparır.
+
+**Test süre beklemez.** Sorunlar test onları kaldırana kadar sürer, durum ancak değişmez hâle gelince denetlenir; artan bekleme veritabanında öne alınır. **Neden:** "2 saniyelik duraklamayı yakala" gibi bir denetim yavaş bilgisayarda kaçırılırdı. Beklemelerin kendisini worker'ın testleri denetler. **Ölçüldü:** 735 mesajla yaklaşık 8 saniye, işlemcinin yarısı verildiğinde 8,3 saniye.
+
+**Bedel:** Worker testte ayrı süreç değildir, compose ayarları ve sayfa bu testin dışındadır.
