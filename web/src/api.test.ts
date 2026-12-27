@@ -50,7 +50,7 @@ test('sunucunun hata olayı olduğu gibi döner', async () => {
 test.each<[string, () => Promise<Response>, string]>([
   ['sunucuya ulaşılamıyor', () => Promise.reject(new TypeError('Failed to fetch')), 'bağlantı kesildi'],
   ['content olayı yarım', async () => new Response(realStream.slice(0, -10)), 'bağlantı kesildi'],
-  ['400', async () => new Response('{"message":"Brief boş olamaz."}', { status: 400 }), 'Brief boş olamaz.'],
+  ['400', async () => new Response('{"code":"bad_request","message":"Brief boş olamaz."}', { status: 400 }), 'Brief boş olamaz.'],
   ['403 düz metin', async () => new Response('cross-origin request', { status: 403 }), 'HTTP 403'],
 ])('%s: gösterilecek hata döner', async (_, fetch, want) => {
   vi.stubGlobal('fetch', fetch)

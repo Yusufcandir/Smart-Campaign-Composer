@@ -47,12 +47,13 @@ func TestBadBriefIsRejectedBeforeStream(t *testing.T) {
 			client := &script{} // çağrılırsa panikler
 			rec := httptest.NewRecorder()
 			Handler(t.Context(), generator(client))(rec, httptest.NewRequest("POST", "/api/generate", strings.NewReader(tt.body)))
-			var got errorEvent
+			var got map[string]string // fazladan bir alan eklenirse de görülsün
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 				t.Fatalf("yanıt JSON değil: %s", rec.Body)
 			}
-			if rec.Code != 400 || !strings.Contains(got.Message, tt.want) || rec.Header().Get("Content-Type") != "application/json" {
-				t.Errorf("durum = %d, mesaj = %q", rec.Code, got.Message)
+			if rec.Code != 400 || len(got) != 2 || got["code"] != "bad_request" || !strings.Contains(got["message"], tt.want) ||
+				rec.Header().Get("Content-Type") != "application/json" {
+				t.Errorf("durum = %d, yanıt = %s", rec.Code, rec.Body)
 			}
 		})
 	}

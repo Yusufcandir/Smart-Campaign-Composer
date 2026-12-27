@@ -32,7 +32,11 @@ func Handler(app context.Context, g *Generator) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(errorEvent{Message: err.Error()})
+			// Kampanya adreslerinin hatalarıyla aynı biçim.
+			json.NewEncoder(w).Encode(struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			}{"bad_request", err.Error()})
 			return
 		}
 
