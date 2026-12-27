@@ -97,6 +97,7 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 		}
 		p.SMS = &smsPreview{len(smsNames), sms.Fallback, size, sms.MaxParts, sms.TotalParts}
 		p.Warnings = append(p.Warnings, message.Differences(v.brief, "SMS metninde", v.sms)...)
+		p.Warnings = append(p.Warnings, v.rule.SpendWarnings(v.brief, "SMS metninde", v.sms)...)
 		p.addExamples("sms", smsNames, sms.Fallback, func(name string) (string, string) {
 			return "", message.Render(v.sms, name)
 		}, example{Body: sms.Longest})
@@ -117,6 +118,7 @@ func (v *version) preview(recipients []segment.Recipient) (*preview, error) {
 		fallback := max(subject.Fallback, body.Fallback)
 		p.Email = &emailPreview{len(emailNames), fallback, subjectSize, bodySize}
 		p.Warnings = append(p.Warnings, message.Differences(v.brief, "email'de", v.emailSubject+"\n"+v.emailBody)...)
+		p.Warnings = append(p.Warnings, v.rule.SpendWarnings(v.brief, "email'de", v.emailSubject+"\n"+v.emailBody)...)
 		// Konu da gövde de en uzun isimde en uzundur, yani iki metin aynı kişiye aittir.
 		p.addExamples("email", emailNames, fallback, func(name string) (string, string) {
 			return message.Render(v.emailSubject, name), message.Render(v.emailBody, name)

@@ -22,8 +22,8 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `web/src/testdata`: gerçek API cevapları. Go testleri güncel olduklarını denetler, sayfanın testleri onları okur
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
-- `internal/segment`: LLM'in kitle kuralını doğrulama, okunur cümle ve alıcı sorgusu. Sorgu metni sabittir, içine değer eklenmez
-- `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email sınırları, metindeki oran ve bağlantıları bulma
+- `internal/segment`: LLM'in kitle kuralını doğrulama, okunur cümle, alıcı sorgusu ve kuraldaki harcama sınırının metinde aranması. Sorgu metni sabittir, içine değer eklenmez
+- `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email sınırları, metindeki oran, bağlantı ve TL tutarlarını bulma
 - `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi, sonucun kaydettirilmesi ve `POST /api/generate` olay akışı
 - `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay, mesajların kuyruğa yazılması, gönderim durumu, son kampanyaların listesi ve metriklerin veritabanından okunan kısmı; `/api/campaigns` altındaki endpoint'ler

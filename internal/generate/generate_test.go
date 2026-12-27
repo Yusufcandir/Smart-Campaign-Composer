@@ -270,6 +270,93 @@ func TestTooLongText(t *testing.T) {
 	}
 }
 
+// Kitle tutarı metinde reddedilir; ikinci deneme de yazarsa metin uyarıyla gösterilir.
+func TestSpendLimitInText(t *testing.T) {
+	const (
+		once    = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
+		twice   = "Toplam 4.000 TL harcayanlara, 4.000 TL ve üzeri alışverişlerinde %40 indirimi bildir."
+		warning = "4.000 TL brief'te kitle koşulu, ama SMS metninde geçiyor. Teklifin koşulu gibi okunabilir, onaylamadan önce kontrol edin."
+		kept    = "Metin düzeltilemedi: ikinci deneme başarısız oldu, ilk metin gösteriliyor."
+	)
+	text := func(sms string) string {
+		data, _ := json.Marshal(map[string]string{"sms": sms, "email_subject": "%40", "email_body": "%40"})
+		return string(data)
+	}
+	filler := strings.Repeat("a", 170)
+	const clean, spend, spend2 = "%40 indirim", "4.000 TL ve üzerine %40", "4 bin TL üzeri alışverişte %40"
+	long, longer := "%40 "+filler, "%40 a"+filler
+	tests := []struct {
+		name, brief   string
+		first, second string // SMS; second boşsa ikinci çağrı olmaz
+		want          string
+		warnings      []string // uzunluk uyarısı dışındakiler
+	}{
+		{"ikincisi düzelir", once, spend, clean, clean, nil},
+		{"ikincisi de yazar", once, spend, spend2, spend2, []string{warning}},
+		{"ikincisi uzun ama tutarsız", once, spend, long, long, nil},
+		{"ilki uzun ama tutarsız", once, long, spend, long, nil},
+		{"ikisi de tutarsız ve uzun", once, long, longer, long, nil},
+		{"ikisi de tutarlı, ilki uzun", once, spend + filler, spend2, spend2, []string{warning}},
+		{"ikisi de tutarlı, ikincisi uzun", once, spend, spend2 + filler, spend, []string{warning}},
+		{"ikincisi uydurma oran yazar", once, spend, "%50", spend, []string{warning, kept}},
+		{"tutar teklifin de koşulu", twice, spend, "", spend, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := contentScript(says(text(tt.first)))
+			client.segment = []reply{says(`{"segment": {"cities": null, "cart": null, "purchase": null,
+				"total_spend": {"min_tl": 4000, "max_tl": null}}, "unsupported": []}`)}
+			if tt.second != "" {
+				client.content = append(client.content, says(text(tt.second)))
+			}
+			c := last[contentEvent](t, new(recorder).runBrief(t.Context(), tt.brief, client, people))
+			if len(client.contReqs) != len(client.content) || c.SMS != tt.want {
+				t.Errorf("%d çağrı, SMS = %q", len(client.contReqs), c.SMS)
+			}
+			c.Warnings = slices.DeleteFunc(c.Warnings, func(w string) bool { return strings.Contains(w, "sınırını aşıyor") })
+			if !slices.Equal(c.Warnings, tt.warnings) {
+				t.Errorf("uyarılar = %q", c.Warnings)
+			}
+			if tt.first == spend && tt.second != "" {
+				problem := client.contReqs[1].Problem
+				if !strings.Contains(problem, "4.000 TL") || !strings.Contains(problem, "teklifin koşulu değildir") {
+					t.Errorf("neden = %q", problem)
+				}
+			}
+		})
+	}
+}
+
+// Tutar yalnızca email konusunda veya gövdesinde geçse de aranır.
+func TestSpendLimitInEmail(t *testing.T) {
+	const brief = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
+	for _, email := range []string{`"email_subject": "4.000 TL %40", "email_body": "%40"`, `"email_subject": "%40", "email_body": "4.000 TL %40"`} {
+		output := `{"sms": "%40", ` + email + `}`
+		client := contentScript(says(output), says(output))
+		client.segment = []reply{says(`{"segment": {"cities": null, "cart": null, "purchase": null,
+			"total_spend": {"min_tl": 4000, "max_tl": null}}, "unsupported": []}`)}
+		c := last[contentEvent](t, new(recorder).runBrief(t.Context(), brief, client, people))
+		if len(client.contReqs) != 2 || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "ama email'de geçiyor") {
+			t.Errorf("%s: %d çağrı, uyarılar = %q", email, len(client.contReqs), c.Warnings)
+		}
+	}
+}
+
+// Tek yeniden deneme var: tutar, uzunluk ve uydurma oranla birlikteyse de söylenir.
+func TestSpendProblemIsReportedWithOthers(t *testing.T) {
+	const brief = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
+	for other, sms := range map[string]string{"%50": "4.000 TL %50", "karakter uzun": "4.000 TL %40 " + strings.Repeat("a", 170)} {
+		output := `{"sms": "` + sms + `", "email_subject": "%40", "email_body": "%40"}`
+		client := contentScript(says(output), says(output))
+		client.segment = []reply{says(`{"segment": {"cities": null, "cart": null, "purchase": null,
+			"total_spend": {"min_tl": 4000, "max_tl": null}}, "unsupported": []}`)}
+		new(recorder).runBrief(t.Context(), brief, client, people)
+		if problem := client.contReqs[1].Problem; !strings.Contains(problem, other) || !strings.Contains(problem, "4.000 TL") {
+			t.Errorf("neden = %q, %q ve tutarı içermeli", problem, other)
+		}
+	}
+}
+
 // Alıcısı olmayan kanalın metni kimseye gitmez, uzunluğu sorun değildir.
 func TestLengthIgnoredWithoutRecipients(t *testing.T) {
 	longSubject := `{"sms": "%30", "email_subject": "%30 ` + strings.Repeat("a", 100) + `", "email_body": "%30"}`

@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
 func post(pool *pgxpool.Pool, id any, body string) *httptest.ResponseRecorder {
@@ -228,6 +230,36 @@ func TestAddedRateAndLinkOnlyWarn(t *testing.T) {
 	c = decode[campaignResponse](t, post(pool, id, request(c.Version.ID, newSMS, "null")), 201)
 	if len(c.Preview.Warnings) != 0 {
 		t.Errorf("uyarılar = %q", c.Preview.Warnings)
+	}
+}
+
+// Kitle tutarını pazarlamacı yazarsa yalnızca uyarılır; kayıt ve onay sürer.
+func TestSpendLimitOnlyWarns(t *testing.T) {
+	pool, d := setup(t)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO events (id, user_id, type, amount_kurus, occurred_at)
+		VALUES (5, 1, 'purchase', 500000, '2026-12-01 00:00+00')`); err != nil {
+		t.Fatal(err)
+	}
+	limit := 4000
+	d.Rule, d.SegmentWarnings = &segment.Rule{TotalSpend: &segment.TotalSpend{MinTL: &limit}}, []string{}
+	d.Brief, d.SMS = "Toplam 4.000 TL ve üzeri harcayanlara %30 indirim", "4.000 TL ve üzerine %30"
+	var err error
+	if d.Recipients, err = segment.Audience(t.Context(), pool, d.Rule, asOf); err != nil {
+		t.Fatal(err)
+	}
+	id, base := create(t, pool, d)
+	warning := func(where string) string {
+		return "4.000 TL brief'te kitle koşulu, ama " + where + " geçiyor. Teklifin koşulu gibi okunabilir, onaylamadan önce kontrol edin."
+	}
+	if p := getCampaign(t, pool, id).Preview; !p.Approvable || !slices.Equal(p.Warnings, []string{warning("SMS metninde")}) {
+		t.Errorf("önizleme: onaylanabilir = %t, uyarılar = %q", p.Approvable, p.Warnings)
+	}
+	c := decode[campaignResponse](t, post(pool, id, request(base, newSMS, `{"subject": "₺4.000 üzeri", "body": "%30"}`)), 201)
+	if !c.Preview.Approvable || !slices.Equal(c.Preview.Warnings, []string{warning("email'de")}) {
+		t.Errorf("düzenleme: onaylanabilir = %t, uyarılar = %q", c.Preview.Approvable, c.Preview.Warnings)
+	}
+	if rec := approveVersion(pool, id, c.Version.ID); rec.Code != 200 {
+		t.Errorf("onay = %d: %s", rec.Code, rec.Body)
 	}
 }
 

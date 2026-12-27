@@ -125,6 +125,19 @@ test.each([
   for (const text of counters) expect(facts).toContain(text)
 })
 
+test('kayıttan sonra gelen yeni uyarı görünür ve onayı engellemez', async () => {
+  const { page, write, click, save } = await open()
+  const warning = "4.000 TL brief'te kitle koşulu, ama SMS metninde geçiyor. Teklifin koşulu gibi okunabilir, onaylamadan önce kontrol edin."
+  expect(page.text()).not.toContain(warning)
+  const after: Campaign = JSON.parse(version(2))
+  after.preview!.warnings.push(warning)
+  write.mockImplementation(reply(JSON.stringify(after), 201))
+  await click('Düzenle')
+  await save()
+  expect(page.get('.main section.notice').text()).toContain(warning)
+  expect(page.get<HTMLButtonElement>('.decision button').element.disabled).toBe(false)
+})
+
 test('sınırı aşan metin yazarken söylenir ve yine kaydedilir', async () => {
   const { page, write, click, type, save } = await open()
   await click('Düzenle')

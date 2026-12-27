@@ -354,7 +354,7 @@ Her alandan önce bayt uzunluğu 8 bayt (big-endian) olarak yazılır. Yoksa `ab
 - **Onaylanmış kampanya** düzenlenemez, 409 `already_approved` döner.
 - **Kapatılan kanal** istekte `null` yazılır, metni saklanır. Yazılmayan alan 400 döner; unutulan bir alan kanalı sessizce kapatmamalıdır. Yeniden açılan kanalın metni istekte gelir ve denetlenir.
 - **Geçersiz metin** (boş, bilinmeyen değişken gibi) kaydedilmez; 422 cevabında her alanın sorunu ayrı yazar. **Sınırı aşan metin** kaydedilir ama onayı engeller. Kaç kişide aştığı kitleye bağlıdır ve pazarlamacı bunu önizlemede görür.
-- **Brief'te olmayan oran veya bağlantı** yalnızca uyarıdır. Modelin çıktısında aynı durum hatadır: model uydurmuş olabilir, pazarlamacı ise bilerek yazmıştır.
+- **Brief'te olmayan oran veya bağlantı** yalnızca uyarıdır. Modelin çıktısında aynı durum hatadır: model uydurmuş olabilir, pazarlamacı ise bilerek yazmıştır. **Kitle tutarı** da yalnızca uyarıdır ([Kitle tutarı](#kitle-tutarı)).
 - Sayı, özet ve cevaptaki önizleme aynı alıcı listesinden hesaplanır.
 
 **Alternatif:** Ayrı bir yenileme endpoint'i. Aynı kilit ve kayıt kodunu ikinci kez isterdi.
@@ -687,7 +687,7 @@ Hitap kuralı önce brief "sen" demedikçe hep "siz" idi. Case'in brief'i "samim
 
 Parantezdeki sayı raporun deneme numarasıdır. Bunları kod saymaz, metinler okunarak bulundu.
 
-**Bedel:** Backend bunların hiçbirini denetlemez, yalnızca insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
+**Bedel:** Backend bunlardan yalnızca kitlenin harcama tutarını denetler ([Kitle tutarı](#kitle-tutarı)), kalanını insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
 
 ### Hatalı veya eksik çıktı
 
@@ -699,7 +699,7 @@ Parantezdeki sayı raporun deneme numarasıdır. Bunları kod saymaz, metinler o
 | Yarıda kesilen veya token sınırına takılan stream | Ekrandaki taslak silinir, baştan bir kez daha denenir |
 | Kalıcı hata: geçersiz key, yanlış model adı, hatalı istek, bakiye, harcama sınırı | Yeniden denenmez |
 | Model reddi | Yeniden denenmez, brief'in değiştirilmesi istenir |
-| İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir |
+| İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir. Tek sorunu uzunluk veya [kitle tutarı](#kitle-tutarı) olan bir metin varsa hata yerine o, uyarıyla gösterilir |
 | Tarayıcı bağlantısı kopar veya 5 saniye veri okumaz | Model çağrısı veya bekleme iptal edilir, yeniden denenmez |
 | Sunucu kapanır | Stream hata olayıyla hemen biter, diğer istekler tamamlanır |
 
@@ -729,7 +729,7 @@ Go'nun `http.CrossOriginProtection` koruması bütün API'yi sarar. Giriş ekran
 
 Model sınırı ilk denemede öğrenir. Her kanal için o kanalın alıcılarında görünen en uzun isim (yedek hitap dahil) hesaplanır ve istekte sayı olarak bulunur; isim gönderilmez. Değişken metinde kaç kez geçiyorsa isim o kadar sayılır. 41 karakterlik isimle SMS'te bir kullanımda 119, iki kullanımda 78 karakter kalır.
 
-Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez yeniden denenir. Tek sorunu uzunluk olan metin saklanır:
+Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez yeniden denenir. Tek sorunu uzunluk olan metin saklanır (kitle tutarı da geçiyorsa seçim [aşağıdaki](#kitle-tutarı) gibidir):
 
 - İkinci metin sınıra uyarsa o gösterilir.
 - İkisi de uzunsa daha az aşanı uyarıyla gösterilir.
@@ -745,7 +745,7 @@ Metin doğrulanınca, `content` olayından önce, kampanya ve ilk versiyonu tek 
 
 - **Tek alıcı listesi:** `as_of`, kişi sayısı ve özet, `segment` olayında gösterilen listeden gelir; kayıtta kitle yeniden sorgulanmaz. Metin üretilirken izin değişirse önizleme bunu değişiklik olarak bildirir.
 - **`as_of` mikrosaniyeye kesilir.** PostgreSQL daha hassasını saklamaz; kesilmeseydi pencerenin sınırındaki kişi kayıttan sonra kitleden çıkabilirdi.
-- **Uyarılar:** Modelin kitlede kullanmadığını bildirdiği istekler `segment_warnings` sütununda saklanır, çünkü yeniden hesaplanamaz. Uzunluk ve oran uyarıları saklanmaz, her önizlemede metinden ve bugünkü kitleden hesaplanır.
+- **Uyarılar:** Modelin kitlede kullanmadığını bildirdiği istekler `segment_warnings` sütununda saklanır, çünkü yeniden hesaplanamaz. Uzunluk, oran ve kitle tutarı uyarıları saklanmaz, her önizlemede metinden ve bugünkü kitleden hesaplanır.
 
 | Durum | Sonuç |
 |---|---|
@@ -776,7 +776,30 @@ Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten 
 
 **Alternatif:** Oranı modele kontrol ettirmek. Hatayı yapan modelin kendi hatasını yakalamasına güvenmek olurdu.
 
-**Bedel:** Yalnızca yüzde kontrol edilir. Uydurulmuş bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. "Yarı fiyatına" gibi rakamsız indirim ifadeleri de yakalanmaz.
+**Bedel:** Uydurulmuş bir tarih, kampanya koşulu veya kitle tutarı dışındaki TL tutarı yakalanmaz. "Yarı fiyatına" gibi rakamsız indirim ifadeleri de yakalanmaz.
+
+### Kitle tutarı
+
+"Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir" brief'inde gerçek Claude kitleyi 4 denemenin 4'ünde doğru seçti, ama metne 4 kez de "4.000 TL ve üzeri alışverişlerinizde %40 indirim" yazdı. Bu, brief'te olmayan bir alışveriş koşuludur. Prompt kitleden koşul çıkarmamasını zaten söylüyordu.
+
+Backend kitle kuralındaki harcama sınırlarını (aralıkta iki ucu da) üretilen metinde LLM kullanmadan arar. Yazım değil sayı karşılaştırılır: `4.000 TL`, `4000 TL`, `4 000 TL`, `4.000,00 TL`, `4 bin TL`, `₺4.000` ve `4.000 liralık` aynı tutardır. Para birimi olmayan sayı tutar sayılmaz.
+
+- **Sınır metinde geçiyorsa** çıktı yeniden denenir. Modele hangi tutarı yazdığı ve bunun teklifin koşulu olmadığı söylenir.
+- **Tutar brief'te iki veya daha çok kez geçiyorsa** denetlenmez: "4.000 TL harcayanlara, 4.000 TL ve üzeri alışverişlerinde %10" brief'inde teklifin de koşuludur. Brief'te rakamla hiç geçmiyorsa ("dört bin lira harcayanlara") bir kez geçmiş gibi denetlenir.
+- **İkinci deneme de yazarsa** üretim hata vermez, metin uyarıyla gösterilir. İki metinden önce tutarı yazmayan, eşitlerse sınırı daha az aşan seçilir. Uzunluk onayı zaten engeller, yanlış koşul ise gözden kaçabilir.
+- **Önizlemede ve düzenlemeden sonra** aynı uyarı yeniden hesaplanır. Kaydı ve onayı engellemez; pazarlamacı tutarı bilerek yazmış olabilir.
+
+**Neden hata değil:** Denetim tutarın metinde ne anlattığını bilmez, doğru bir metni de reddedebilir. Hata verseydi geçerli bir brief hiç üretilemezdi. Uydurma oranda bu belirsizlik yoktur.
+
+**Alternatif:** Yalnızca prompt'u sıkılaştırmak. Kural prompt'ta vardı ve model uymadı.
+
+**Bedel:**
+
+- Yazıyla tutar ("dört bin lira") ve tutarsız yazılmış koşul ("yüksek tutarlı alışverişlerinizde") yakalanmaz.
+- Kitle tutarını iki kez yazan brief'te yanlış koşul da yakalanmaz.
+- Teklif aynı tutarı yeniden yazmadan kullanıyorsa ("aynı tutarın üzerinde %10") doğru metin boşuna yeniden denenir ve uyarı alır.
+- Yeniden deneme bir çağrı daha demektir ve tek haktır; ikinci metin sınırı aşarsa düzeltecek deneme kalmaz.
+- Pazarlamacı uyarıyı okumadan onaylarsa yanlış metin gider.
 
 ### Prompt injection
 

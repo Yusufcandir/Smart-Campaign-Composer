@@ -93,7 +93,7 @@ const (
 // invalidError çıktının kurallara uymadığını söyler. Metni modele geri verilir.
 type invalidError struct {
 	problem string
-	tooLong bool // tek sorun uzunluk
+	fixable bool // metin yine de gösterilebilir: tek sorun uzunluk veya kitle tutarı
 }
 
 func (e *invalidError) Error() string { return e.problem }
@@ -153,7 +153,7 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 		return errNobody
 	}
 
-	content, err := g.content(ctx, brief, smsNames, emailNames, emit)
+	content, err := g.content(ctx, rule, brief, smsNames, emailNames, emit)
 	if err != nil {
 		return err
 	}
@@ -176,8 +176,8 @@ func (g *Generator) run(ctx context.Context, brief string, emit func(string, any
 	return nil
 }
 
-func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNames []string,
-	emit func(string, any)) (*contentEvent, error) {
+func (g *Generator) content(ctx context.Context, rule *segment.Rule, brief string,
+	smsNames, emailNames []string, emit func(string, any)) (*contentEvent, error) {
 	req := llm.Request{
 		Brief:        brief,
 		SMS:          message.SMS.Limit(smsNames),
@@ -188,20 +188,30 @@ func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNa
 		return g.Client.Content(ctx, req, d.write)
 	}
 
-	// Tek sorunu uzunluk olan metin elle kısaltılabilir, bu yüzden saklanır.
-	var best *contentEvent
-	bestExcess := math.MaxInt
+	// Tek sorunu uzunluk veya kitle tutarı olan metin elle düzeltilebilir, bu yüzden saklanır.
+	// Önce tutarı yazmayan seçilir: uzunluk onayı zaten engeller, yanlış koşul gözden kaçabilir.
+	var (
+		best       *contentEvent
+		bestSpend  bool
+		bestExcess int
+	)
 	err := attempt(ctx, "content", contentTimeout, emit, req, call, func(output string) error {
-		content, err := parseContent(brief, output)
+		content, spend, err := parseContent(rule, brief, output)
 		if err != nil {
 			return err
 		}
 		excess, problem := checkLength(content, req, smsNames, emailNames)
-		if excess <= bestExcess {
-			best, bestExcess = content, excess
+		hasSpend := spend != ""
+		if best == nil || bestSpend && !hasSpend || bestSpend == hasSpend && excess <= bestExcess {
+			best, bestSpend, bestExcess = content, hasSpend, excess
 		}
-		if excess > 0 {
-			return &invalidError{problem: problem, tooLong: true}
+		if hasSpend && excess > 0 {
+			problem = spend + ". " + problem
+		} else if hasSpend {
+			problem = spend
+		}
+		if problem != "" {
+			return &invalidError{problem: problem, fixable: true}
 		}
 		return nil
 	})
@@ -209,9 +219,9 @@ func (g *Generator) content(ctx context.Context, brief string, smsNames, emailNa
 		return nil, err
 	}
 	var invalid *invalidError
-	if err != nil && !(errors.As(err, &invalid) && invalid.tooLong) {
+	if err != nil && !(errors.As(err, &invalid) && invalid.fixable) {
 		slog.Warn("second attempt failed, keeping first text", "error", kind(err))
-		best.Warnings = append(best.Warnings, "Metin kısaltılamadı: ikinci deneme başarısız oldu, ilk metin gösteriliyor.")
+		best.Warnings = append(best.Warnings, "Metin düzeltilemedi: ikinci deneme başarısız oldu, ilk metin gösteriliyor.")
 	}
 	return best, nil
 }

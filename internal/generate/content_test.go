@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
 const validContent = `{"sms": "Merhaba {{first_name}}, %30 indirim!", "email_subject": "%30 indirim", "email_body": "Yüzde otuz indirim."}`
@@ -32,7 +34,7 @@ func TestParseContent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c, err := parseContent(brief, tt.output)
+			c, _, err := parseContent(&segment.Rule{}, brief, tt.output)
 			if tt.want == "" {
 				if err != nil || c == nil {
 					t.Fatalf("hata = %v", err)
@@ -40,7 +42,7 @@ func TestParseContent(t *testing.T) {
 				return
 			}
 			var invalid *invalidError
-			if c != nil || !errors.As(err, &invalid) || invalid.tooLong || !strings.Contains(err.Error(), tt.want) {
+			if c != nil || !errors.As(err, &invalid) || invalid.fixable || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("içerik = %v, hata = %v, beklenen %q", c, err, tt.want)
 			}
 		})
@@ -48,7 +50,7 @@ func TestParseContent(t *testing.T) {
 }
 
 func TestParseContentReportsEveryProblem(t *testing.T) {
-	_, err := parseContent("duyur", `{"sms": "%50 {{x}}", "email_subject": "a", "email_body": "kotu.com"}`)
+	_, _, err := parseContent(&segment.Rule{}, "duyur", `{"sms": "%50 {{x}}", "email_subject": "a", "email_body": "kotu.com"}`)
 	for _, want := range []string{"{{x}}", "%50", "kotu.com"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("hata %q içermeli: %v", want, err)
@@ -57,7 +59,7 @@ func TestParseContentReportsEveryProblem(t *testing.T) {
 }
 
 func TestMissingRateIsOnlyAWarning(t *testing.T) {
-	c, err := parseContent("%30 indirim, stokların %80'i bitti", validContent)
+	c, _, err := parseContent(&segment.Rule{}, "%30 indirim, stokların %80'i bitti", validContent)
 	if err != nil {
 		t.Fatal(err)
 	}

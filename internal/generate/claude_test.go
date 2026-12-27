@@ -233,7 +233,7 @@ func TestSchemasMatchValidation(t *testing.T) {
 		{"content", func() (string, error) {
 			return client.Content(t.Context(), llm.Request{Brief: brief}, func(string) {})
 		},
-			func(output string) error { _, err := parseContent(brief, output); return err }},
+			func(output string) error { _, _, err := parseContent(&segment.Rule{}, brief, output); return err }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

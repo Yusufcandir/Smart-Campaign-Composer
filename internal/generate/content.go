@@ -8,24 +8,26 @@ import (
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/llm"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
 // Modelin döndürdüğü JSON'un alanları.
 var contentFields = []string{"sms", "email_subject", "email_body"}
 
 // parseContent uzunluk dışındaki bütün kuralları denetler. Tek yeniden deneme olduğu için
-// modele ilk sorun değil hepsi birden söylenir.
-func parseContent(brief, output string) (*contentEvent, error) {
+// modele ilk sorun değil hepsi birden söylenir. spend metne yazılan kitle tutarıdır; tek sorun
+// buysa içerik de döner.
+func parseContent(rule *segment.Rule, brief, output string) (c *contentEvent, spend string, err error) {
 	var fields map[string]*string
 	if err := json.Unmarshal([]byte(output), &fields); err != nil || len(fields) != len(contentFields) {
-		return nil, &invalidError{problem: "Çıktı yalnızca sms, email_subject ve email_body metinlerinden oluşan bir JSON nesnesi olmalı"}
+		return nil, "", &invalidError{problem: "Çıktı yalnızca sms, email_subject ve email_body metinlerinden oluşan bir JSON nesnesi olmalı"}
 	}
 	for _, name := range contentFields {
 		if fields[name] == nil {
-			return nil, &invalidError{problem: name + " alanı eksik veya metin değil"}
+			return nil, "", &invalidError{problem: name + " alanı eksik veya metin değil"}
 		}
 	}
-	c := &contentEvent{SMS: *fields["sms"], EmailSubject: *fields["email_subject"],
+	c = &contentEvent{SMS: *fields["sms"], EmailSubject: *fields["email_subject"],
 		EmailBody: *fields["email_body"], Warnings: []string{}}
 
 	var problems []string
@@ -48,13 +50,22 @@ func parseContent(brief, output string) (*contentEvent, error) {
 			problems = append(problems, "Brief'te olmayan bağlantı: "+link)
 		}
 	}
+	if amounts := rule.SpendIn(brief, all); amounts != nil {
+		spend = "Kitle koşulundaki tutar metinde geçiyor: " + strings.Join(amounts, ", ") +
+			". Bu tutar mesajın kime gideceğini anlatır, teklifin koşulu değildir ve metne yazılmamalı"
+	}
 	if problems != nil {
-		return nil, &invalidError{problem: strings.Join(problems, ". ")}
+		if spend != "" {
+			problems = append(problems, spend)
+		}
+		return nil, "", &invalidError{problem: strings.Join(problems, ". ")}
 	}
 
 	c.Warnings = append(c.Warnings, message.Differences(brief, "SMS metninde", c.SMS)...)
+	c.Warnings = append(c.Warnings, rule.SpendWarnings(brief, "SMS metninde", c.SMS)...)
 	c.Warnings = append(c.Warnings, message.Differences(brief, "email'de", email)...)
-	return c, nil
+	c.Warnings = append(c.Warnings, rule.SpendWarnings(brief, "email'de", email)...)
+	return c, spend, nil
 }
 
 // checkLength sınırı aşan karakter sayısını döner. Pazarlamacı için uyarıyı c'ye ekler,

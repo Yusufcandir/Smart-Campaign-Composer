@@ -31,6 +31,10 @@ type recorder struct {
 }
 
 func (r *recorder) run(ctx context.Context, client llm.Client, audience []segment.Recipient) []event {
+	return r.runBrief(ctx, brief, client, audience)
+}
+
+func (r *recorder) runBrief(ctx context.Context, brief string, client llm.Client, audience []segment.Recipient) []event {
 	g := &Generator{Client: client, Model: "test",
 		Audience: func(_ context.Context, _ *segment.Rule, asOf time.Time) ([]segment.Recipient, error) {
 			r.asOf = append(r.asOf, asOf)
