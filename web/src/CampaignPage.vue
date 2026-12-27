@@ -6,6 +6,7 @@ import type { Generated } from './BriefForm.vue'
 import ConflictView from './ConflictView.vue'
 import EditForm from './EditForm.vue'
 import MessageTexts from './MessageTexts.vue'
+import SendingPanel from './SendingPanel.vue'
 
 // generated yalnızca kampanya bu sekmede üretildiyse vardır; sayfa yenilenince kaybolur.
 const props = defineProps<{ id: string; generated?: Generated }>()
@@ -263,8 +264,9 @@ const texts = computed<Texts | undefined>(() => {
 const closed = computed(() => campaign.value && { sms: !campaign.value.version.sms.enabled, email: !campaign.value.version.email.enabled })
 const warnings = computed(() => (campaign.value ? preview.value?.warnings : props.generated?.content.warnings))
 
+const sending = ref<InstanceType<typeof SendingPanel>>() // yalnızca onaydan sonra vardır
 const state = computed(() => {
-  if (campaign.value?.approved) return 'Onaylandı'
+  if (campaign.value?.approved) return sending.value?.state ?? 'Onaylandı'
   if (!preview.value || conflict.value) return ''
   return blockers.value.length || !preview.value.approvable ? 'Onaylanamaz' : 'Onay bekliyor'
 })
@@ -291,7 +293,6 @@ function nameless(fallback: number, template: string) {
   return template.includes('{{first_name}}') ? 'İsmi olmayan alıcı yok.' : 'Metinde isim geçmiyor.'
 }
 const count = (n: number) => n.toLocaleString('tr-TR')
-const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' })
 </script>
 
 <template>
@@ -301,7 +302,7 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
         <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
         <div class="title">
           <h2 ref="title" tabindex="-1">Kampanya {{ id }}{{ generated ? ' kaydedildi' : '' }}</h2>
-          <span v-if="state" class="tag" :class="{ good: state === 'Onaylandı', bad: state === 'Onaylanamaz' }">{{ state }}</span>
+          <span v-if="state" class="tag" :class="{ good: ['Onaylandı', 'Gönderildi'].includes(state), warn: state === 'Bitti', bad: state === 'Onaylanamaz' }">{{ state }}</span>
           <p role="status" class="muted">{{ loading ? 'Önizleme yükleniyor…' : '' }}</p>
           <button v-if="preview && !draft" ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button>
         </div>
@@ -373,11 +374,7 @@ const time = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle:
     <div v-if="campaign || generated" class="panel">
       <!-- Çakışmada yoktur: kişi sayıları eski versiyonundur. -->
       <div v-if="!conflict && audience" class="about">
-        <section v-if="campaign?.approved" class="approved">
-          <h3 id="approved" tabindex="-1">Onaylandı</h3>
-          <p>{{ time(campaign.approved.approved_at) }}</p>
-          <p><b>{{ count(campaign.approved.messages) }}</b> mesaj gönderim kuyruğuna yazıldı. Metinler artık değişmez.</p>
-        </section>
+        <SendingPanel v-if="campaign?.approved" :id="id" ref="sending" :approval="campaign.approved" />
         <AudienceSummary :audience="audience" />
         <fieldset v-if="campaign && preview" class="channels" aria-describedby="channel-note">
           <legend>Kanallar</legend>

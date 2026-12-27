@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -172,4 +174,36 @@ func TestStatusErrors(t *testing.T) {
 	for _, missing := range []any{id + 1, "abc"} {
 		wantError(t, getStatus(pool, missing), 404, "not_found")
 	}
+}
+
+// Sayfanın testleri gönderim durumunu bu dosyadan okur. Sırayla: sırada, gönderiliyor, SMS durdu,
+// yalnızca tekrar bekleyen var, gönderildi, sorunlu bitti.
+func TestPageReadsRealStatus(t *testing.T) {
+	pool, d := setupSeven(t)
+	id := approved(t, pool, d, newSMS, newEmail)
+	var answers strings.Builder
+	answer := func(changes ...string) {
+		t.Helper()
+		for _, sql := range changes {
+			exec(t, pool, sql)
+		}
+		status(t, pool, id)
+		body := getStatus(pool, id).Body.String()
+		// Test sürerken azalan süreler sabitlenir.
+		body = regexp.MustCompile(`"paused_seconds":\d+`).ReplaceAllString(body, `"paused_seconds":4`)
+		answers.WriteString(regexp.MustCompile(`"next_retry_seconds":[1-9]\d*`).ReplaceAllString(body, `"next_retry_seconds":40`))
+	}
+	answer()
+	answer(`UPDATE messages SET status = 'sent', claim_no = 1, attempts = 1, finished_at = now() WHERE user_id <= 3`,
+		`UPDATE messages SET status = 'sending', claim_no = 1, attempts = 1, lease_until = now() + interval '1 hour' WHERE user_id = 5`,
+		`UPDATE messages SET claim_no = 1, last_error = 'http_429', next_attempt_at = now() + interval '1 hour' WHERE user_id = 6`)
+	answer(`UPDATE channels SET paused_until = now() + interval '1 hour' WHERE channel = 'sms'`)
+	const finish = `lease_until = NULL, claim_no = 1, attempts = 1, finished_at = now()`
+	answer(`UPDATE channels SET paused_until = NULL`,
+		`UPDATE messages SET status = 'sent', `+finish+` WHERE status <> 'sent' AND NOT (channel = 'email' AND user_id = 6)`)
+	answer(`UPDATE messages SET status = 'sent', ` + finish)
+	answer(`UPDATE messages SET status = 'failed' WHERE channel = 'sms' AND user_id = 2`,
+		`UPDATE messages SET status = 'uncertain', maybe_accepted = true WHERE user_id = 3`,
+		`UPDATE messages SET status = 'skipped' WHERE channel = 'email' AND user_id = 5`)
+	matches(t, "status.jsonl", answers.String())
 }

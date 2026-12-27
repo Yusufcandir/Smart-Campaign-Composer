@@ -21,6 +21,7 @@ async function open(path: string, answer: Answer) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
     if (url === '/api/generate') return new Response(realStream)
+    if (url.endsWith('/status')) return new Promise(() => {}) // gönderim ekranı sending.test.ts içinde
     return campaigns(url, init)
   })
   const page = mount(App, { attachTo: document.body })

@@ -266,8 +266,67 @@ ul {
   padding-left: 1.25rem;
 }
 
-.approved h3 {
-  color: var(--color-success-text);
+.approved {
+  display: grid;
+  gap: var(--space-m);
+}
+
+/* Yeri boşken de ayrılır, altındaki sayılar yer değiştirmez. */
+.line {
+  min-height: 1.5em;
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+}
+
+.late {
+  color: var(--color-warning-text);
+}
+
+/* Yalnızca ekran okuyucu okur. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.channel + .channel {
+  padding-top: var(--space-m);
+  border-top: 1px solid var(--color-border);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin-block: var(--space-xs);
+  accent-color: var(--color-action);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 0;
+}
+
+dt {
+  color: var(--color-secondary);
+}
+
+dd {
+  margin: 0;
+  text-align: right;
+}
+
+dd.late,
+dd.invalid {
+  font-weight: 600;
 }
 
 .edit {
@@ -704,6 +763,22 @@ textarea:read-only,
 
   .start .audience {
     min-height: 8rem;
+  }
+}
+
+/* Onaylanmış kampanyada gönderim, mesajlardan önce gelir. */
+@media (max-width: 63.99rem) {
+  .main:has(~ .panel .approved) {
+    display: contents;
+  }
+
+  .main:has(~ .panel .approved) > .result {
+    order: 1;
+  }
+
+  /* Mesajı yokken arada iki boşluk kalmaz. */
+  .about:has(.approved) + .decision:has(> [role='status']:empty) {
+    margin-bottom: calc(-1 * var(--space-l));
   }
 }
 

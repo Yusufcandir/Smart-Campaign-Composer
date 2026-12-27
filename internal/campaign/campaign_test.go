@@ -102,19 +102,20 @@ func TestSavedCampaignCanBeRead(t *testing.T) {
 	}
 }
 
+func matches(t *testing.T, file, got string) {
+	t.Helper()
+	want, err := os.ReadFile("../../web/src/testdata/" + file)
+	if err != nil || got != string(want) {
+		t.Errorf("web/src/testdata/%s güncel değil (%v):\n%s", file, err, got)
+	}
+}
+
 // Sayfanın testleri kampanyayı bu dosyalardan okur; cevap değişirse dosyalar da güncellenmelidir.
 func TestPageReadsRealCampaign(t *testing.T) {
 	pool, d := setup(t)
-	matches := func(file, got string) {
-		t.Helper()
-		want, err := os.ReadFile("../../web/src/testdata/" + file)
-		if err != nil || got != string(want) {
-			t.Errorf("web/src/testdata/%s güncel değil (%v):\n%s", file, err, got)
-		}
-	}
 	compare := func(file string, id int64) {
 		t.Helper()
-		matches(file, get(pool, id).Body.String())
+		matches(t, file, get(pool, id).Body.String())
 	}
 	id, version := create(t, pool, d)
 	compare("campaign.json", id)
@@ -151,7 +152,7 @@ func TestPageReadsRealCampaign(t *testing.T) {
 	version++
 	approveVersion(pool, id, version)
 	edit(newSMS, newEmail)
-	matches("edits.jsonl", answers.String())
+	matches(t, "edits.jsonl", answers.String())
 
 	// Onay cevapları, sayfanın ayırdığı sırayla: eski versiyon, değişen kitle, engel, başarı, başka versiyon.
 	id, version = create(t, pool, d)
@@ -172,7 +173,7 @@ func TestPageReadsRealCampaign(t *testing.T) {
 	save(newSMS)
 	approve(version)
 	approve(version - 1)
-	matches("approvals.jsonl", answers.String())
+	matches(t, "approvals.jsonl", answers.String())
 }
 
 // Kural da saklanır; yanlış okunsaydı önizleme başka bir kitleyi sayardı.

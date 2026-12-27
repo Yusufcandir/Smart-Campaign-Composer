@@ -93,12 +93,14 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
 - Kampanya sayfasında mesajlar solda; kitle, kanallar ve onay sağdaki panelde durur. Dar ekranda onay düğmesi ekranın altına yapışır, metin düzenlenirken yapışmaz.
-- Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni iki kanal için birlikte seçilir. Uzunluklar ve SMS parça sayısı "Uzunluk ve isim ayrıntıları"na basınca açılır; aşılan sınır, uyarılar ve onay engelleri hep görünür. Onaylanmış kampanyada onay zamanı, mesaj sayısı ve onaylanan metinler görünür.
+- Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni iki kanal için birlikte seçilir. Uzunluklar ve SMS parça sayısı "Uzunluk ve isim ayrıntıları"na basınca açılır; aşılan sınır, uyarılar ve onay engelleri hep görünür. Onaylanmış kampanyada gönderim durumu, onay zamanı ve onaylanan metinler görünür.
 - "Düzenle" SMS metnini, email konusunu ve email metnini kendi kutularının içinde yazılabilir yapar; sayaç en uzun isimle kaç karakter olduğunu yazar. Sınırı aşan metin kaydedilir ama kampanya onaylanamaz. Kaydedilmemiş değişiklik varken sayfadan çıkmak onay ister.
 - Kanal kutusu basınca kaydeder. Son açık kanal kapatılamaz, metin düzenlenirken kutular kapalıdır. Kapalı kanalın metni salt okunur görünür ve kanal açılınca aynı metinle döner.
 - Kampanya bu sırada başka yerde değiştirildiyse iki metin yan yana gösterilir, farklı alanlar işaretlenir ve biri seçilir; onaylandıysa onaylanan versiyon gösterilir.
 - Kaydın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve değişikliğin kaydedilip kaydedilmediğini söyler.
-- Onay düğmesi gidecek mesaj sayısını yazar ve ekrandaki versiyonu onaylar; ayrıca soru sorulmaz. Onay engeli varken, metin düzenlenirken, değişiklik kaydedilirken ve çakışma ekranında kapalıdır, nedeni altında yazar. Onaydan sonra onay zamanı ve kuyruğa yazılan mesaj sayısı görünür.
+- Onay düğmesi gidecek mesaj sayısını yazar ve ekrandaki versiyonu onaylar; ayrıca soru sorulmaz. Onay engeli varken, metin düzenlenirken, değişiklik kaydedilirken ve çakışma ekranında kapalıdır, nedeni altında yazar.
+- Onaydan sonra sayfa yenilenmeden gönderim görünür: kanal başına ilerleme çubuğu, bekleyen, tekrar denenecek, başarısız ve sonucu belirsiz mesaj sayısı. Etiket "Sırada", "Gönderiliyor", "Gönderildi" veya sorunlu mesaj varsa "Bitti" yazar. Aynı ekran kampanyanın linki açılınca da gelir; dar ekranda mesajların üstündedir.
+- Gönderim sürerken sayılar, son cevaptan 1 saniye sonra yeniden sorulur. Bağlantı koparsa son sayılar ve saati kalır, 2, 5 ve 10 saniye arayla yeniden denenir. Sekme arka plandayken sorulmaz, gönderim worker'da sürer.
 - Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.
 - Onayın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve sonucu yazar.
 - Metin üretilirken yeniden yazıldıysa sonuçta sebebi kalır. Sebep kaydedilmez, sayfa yenilenince kaybolur.
@@ -264,7 +266,7 @@ curl http://localhost:8080/api/campaigns/1/status
 | `paused_seconds` | Provider 429 döndüğü için kanalın daha kaç saniye duracağı, durmuyorsa `null`. Duraklama kanalın bütün kampanyalarında görünür |
 | `next_retry_seconds` | Sırası en yakın tekrara kalan saniye, tekrar bekleyen yoksa `null` |
 
-Yedi sayının toplamı her zaman `total`'e eşittir. Kampanya yoksa 404 `not_found`, onaylanmadıysa 409 `not_approved` döner. Sayfa bu bilgiyi henüz göstermez.
+Yedi sayının toplamı her zaman `total`'e eşittir. Kampanya yoksa 404 `not_found`, onaylanmadıysa 409 `not_approved` döner. Kampanya sayfası gönderimi bu cevaptan gösterir.
 
 **Hız:** Mock provider'ın varsayılan oranlarıyla kanal başına saniyede ortalama 55 mesaj ölçüldü. 429 kapatılınca (`PROVIDER_THROTTLE_RATE=0`) 83 oldu. Sebebi, her 429'un bütün kanalı 1-3 saniye durdurması: isteklerin binde 5'i 429 aldığı için kanal zamanın yaklaşık yarısında bekler.
 

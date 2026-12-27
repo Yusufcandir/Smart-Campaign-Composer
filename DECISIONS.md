@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, tip kontrolü ve testlerdir.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, gönderim ekranı, tip kontrolü ve testlerdir.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -962,7 +962,7 @@ Sayfa hiçbir durumda onayı kendiliğinden yeniden göndermez; pazarlamacı ney
 
 | Cevap | Görünen |
 |---|---|
-| Onaylandı | Onay zamanı ve kuyruğa yazılan mesaj sayısı, önce cevaptan. Sonra kampanya yeniden okunur; okunamazsa bilgiler ekranda kalır ve okunamadığı yazar |
+| Onaylandı | Onay zamanı ve kuyruğa yazılan mesaj sayısı cevaptan, ardından gönderim ekranı (karar 18). Bu sırada kampanya yeniden okunur; okunamazsa bilgiler ekranda kalır ve okunamadığı yazar |
 | `stale_version` | Son versiyonun önizlemesi. Odak düğmeden başlığa geçer; düğmede kalsaydı ikinci Enter görülmemiş versiyonu onaylardı |
 | `audience_changed` | Kaydedildiği andaki ve bugünkü kişi sayısı, "Kitleyi yenile" düğmesi. Düğme aynı metni yeni versiyon olarak kaydeder (karar 9); yeni önizleme gelene kadar onay kapalıdır |
 | `not_approvable` | Sunucunun bildirdiği engeller |
@@ -1001,9 +1001,9 @@ Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam ed
 
 Bileşenler `make test` içinde sahte bir tarayıcı ortamında (jsdom) sınanır; görünüm, dar ekran ve klavye elle denenir.
 
-**Alternatif:** Playwright. Gerçek düzeni ve klavyeyi sınardı, ama ayrı bir tarayıcı imajı indirir ve testleri uzatırdı.
+**Alternatif:** Playwright. Gerçek düzeni ve klavyeyi sınardı, ama imajı sıkıştırılmış hâliyle yaklaşık 1 GB'tır (v1.66.1) ve testleri uzatırdı. Brief'ten gönderimin bitişine kadar olan yolu Go testi tarayıcısız geçer (karar 18).
 
-**Bedel:** Görünüm veya klavye kullanımı bozulursa `make test` bunu yakalamaz.
+**Bedel:** Görünüm, klavye kullanımı veya sayfa ile API'nin gerçek tarayıcıda birlikte çalışması bozulursa `make test` bunu yakalamaz.
 
 ## 18. Gönderim durumu
 
@@ -1031,6 +1031,36 @@ Bileşenler `make test` içinde sahte bir tarayıcı ortamında (jsdom) sınanı
 `paused_seconds` `channels.paused_until` değerinden, veritabanının saatiyle hesaplanır; tarih değil kalan saniye döner. **Neden:** Bu değeri de aynı saat yazar. Tarayıcının saati yanlışsa tarihten hesaplanan süre yanlış çıkardı. Süre yukarı yuvarlanır, geçince `null` olur.
 
 Duraklama kampanyanın değil kanalındır, o kanaldan gönderen bütün kampanyalarda aynı görünür. **Bedel:** Veritabanının saati duraklama sırasında ileri atlarsa cevap `null` olur ama worker kendi saatiyle durmayı sürdürür (karar 8); 429 veritabanına yazılamadıysa duraklama hiç görünmez.
+
+### Gönderim ekranı
+
+Onaydan sonra panelde onay kutusunun yerini alır; bitmiş kampanyanın linki açılınca da aynı ekran gelir.
+
+| Etiket | Ne zaman |
+|---|---|
+| Sırada | Hiçbir kanalda alınmış mesaj yok |
+| Gönderiliyor | En az bir mesaj alındı, bitmedi |
+| Gönderildi | Bitti ve bütün mesajlar gönderildi |
+| Bitti | Bitti; başarısız, belirsiz veya izni geri çekilen mesaj var. Sayısı panel başlığında yazar |
+
+**Neden "Sırada" ayrı:** Worker mesajları onay sırasıyla alır. 4.551 mesajlık bir kampanyanın hemen ardından onaylanan ikincisi 28 saniye 0'da kaldı; "Gönderiliyor" yazsaydı takılmış görünürdü. Altındaki not "Varsa önceki mesajlar bitince başlar" der. **Bedel:** Önünde kampanya olmasa da onaydan sonra yaklaşık 1 saniye "Sırada" görünür. Worker çalışmıyorsa da "Sırada" yazar, sayfa ikisini ayıramaz.
+
+**"Bekleyen" sayısı yoldaki mesajı da içerir.** Ayrı satır her saniye 0 ile birkaç mesaj arasında gidip gelirdi.
+
+**Kanalın altındaki satır** yalnızca bir süre bekleniyorsa yazar: kanal duruyorsa ne zaman devam edeceği, yalnızca tekrar bekleyen mesaj kaldıysa ne zaman deneneceği. Kanal dururken tekrar süresi yazmaz, çünkü o mesaj da kanalın açılmasını bekler. Bu kampanyada işi biten kanalın duraklaması yazmaz. Satırın yeri boşken de ayrılır, sayılar yer değiştirmez. **Bedel:** Çoğu zaman orada boşluk görünür. İzni geri çekilen satırı yalnızca varsa çıkar ve çıktığında altındakileri bir satır iter.
+
+**Dar ekranda** panel mesajların üstüne çıkar, onaydan sonra bakılan şey odur. **Bedel:** Ekran okuyucu paneli yine mesajlardan sonra okur; onaydan sonra odak zaten paneldedir.
+
+### Yenileme: SSE değil, saniyede bir istek
+
+Sonraki istek cevap geldikten 1 saniye sonra çıkar, aynı anda tek istek olur.
+
+**Alternatif:** SSE. Gönderim ayrı bir süreçte olduğu için API yine veritabanına sormak zorundaydı; ayrıca yeniden bağlanma ve kapanırken açık akışları kesme gerekirdi. **Bedel:** Açık her sekme saniyede bir sorgu demektir ve sayılar yaklaşık 1 saniye geriden gelir.
+
+- **Süre sınırı:** İstek 5 saniyede cevap almazsa bırakılır ve kopma sayılır.
+- **Kopma:** Son sayılar ve etiket kalır, "Güncellenemiyor, son bilgi 20:22:31" yazar. Aralık 2, 5, sonra 10 saniyedir. Kalan süreler gizlenir, eski bir geri sayım yanlış olurdu. **Bedel:** Bağlantı geldikten sonra ekran en çok 10 saniye eski kalabilir.
+- **Durma:** Sekme arka plandayken, gönderim bitince ve sayfadan çıkınca istek atılmaz, yoldaki istek kesilir. Sekmeye dönünce hemen sorulur. Arka plan sekmesinde etiket eski kalır.
+- **Ekran okuyucu:** Yalnızca başlangıç, bitiş ve bağlantının kopup gelmesi duyurulur. Duraklama duyurulmaz: 4.551 mesajlık denemede yalnızca SMS kanalı en az 10 kez, en çok 4 saniye durdu. İlerleme çubuğu kanalın adını ve "1.401 / 2.197 gönderildi" değerini taşır.
 
 ### Yeni indeks yok
 

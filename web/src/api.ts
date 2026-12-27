@@ -105,6 +105,36 @@ export async function getCampaign(id: string): Promise<{ campaign: Campaign } | 
   }
 }
 
+// ChannelStatus kampanyanın bir kanaldaki mesajlarıdır; yedi sayının toplamı total'dir.
+export interface ChannelStatus {
+  channel: 'sms' | 'email'
+  total: number
+  waiting: number // hiç alınmadı
+  sending: number // yolda
+  retrying: number
+  sent: number
+  failed: number
+  uncertain: number // gitmiş olabilir
+  skipped: number // izin geri çekildi
+  paused_seconds: number | null // kanal durmuyorsa null
+  next_retry_seconds: number | null // sırası geldiyse 0
+}
+
+export interface SendingStatus {
+  finished: boolean
+  channels: ChannelStatus[] // yalnızca mesajı olan kanallar
+}
+
+// getStatus cevap 5 saniye içinde gelmezse, hatalıysa veya signal keserse undefined döner.
+export async function getStatus(id: string, signal: AbortSignal): Promise<SendingStatus | undefined> {
+  try {
+    const response = await fetch(`/api/campaigns/${id}/status`, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
+    if (!response.ok) return
+    const status: SendingStatus = await response.json()
+    if (status.channels) return status
+  } catch {}
+}
+
 // Edit kaydedilecek metinlerdir; null kanalı kapatır.
 export interface Edit {
   sms: { body: string } | null

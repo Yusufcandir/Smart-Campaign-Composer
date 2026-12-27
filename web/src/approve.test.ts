@@ -37,6 +37,7 @@ async function open(first = normal) {
     if (url === '/api/config') return new Response(config)
     if (url === '/api/campaigns/1/versions') return save(JSON.parse(init.body as string))
     if (url === '/api/campaigns/1/approve' && init.method === 'POST') return send(JSON.parse(init.body as string), init.signal!)
+    if (url === '/api/campaigns/1/status') return never() // gönderim ekranı sending.test.ts içinde
     expect(url).toBe('/api/campaigns/1')
     return read()
   })
