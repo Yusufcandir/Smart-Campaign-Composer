@@ -6,9 +6,10 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 
 - `docker compose up --build`: uygulamayı başlatır; sayfa ve API `http://localhost:8080`
 - `make test`: arayüzün tip kontrolünü ve testlerini, sonra `go vet` ve bütün Go testlerini race detector ile Docker içinde çalıştırır
+- `make eval`: gerçek Claude'u hazır brief'lerle ölçer, ücretlidir. Yalnızca geliştirici çalıştırır
 - `docker compose down -v`: uygulamayı durdurur ve veritabanını siler
 
-`make` yoksa `Makefile` içindeki beş `docker compose` komutu sırayla çalıştırılır.
+`make` yoksa `Makefile` içindeki `docker compose` komutları sırayla çalıştırılır.
 
 ## Yapı
 
@@ -16,6 +17,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `cmd/api/flow_test.go`: brief'ten gönderimin bitişine kadar uçtan uca test
 - `cmd/api/page.go`: derlenmiş arayüzü verir; adresler, saklama süreleri ve Content-Security-Policy
 - `cmd/setup`: şemayı ve seed'i kurup çıkar
+- `cmd/eval`, `internal/eval`: Claude ölçümü. Brief'ler ve elle yazılmış beklenen sonuçlar `internal/eval/briefs.json`, fiyatlar ve ayarlar `config.go`, rapor `report.go`
 - `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri ve olay akışının okunması, `src/BriefForm.vue` brief ve üretim, `src/CampaignPage.vue` kampanyanın önizlemesi, kayıt, kanal kutuları ve onay, `src/SendingPanel.vue` onaydan sonra gönderim durumu ve yenilenmesi, `src/RecentCampaigns.vue` brief sayfasındaki son kampanyalar, `src/EditForm.vue` metin alanları ve sayaç, `src/ConflictView.vue` çakışma ekranı, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
 - `web/src/testdata`: gerçek API cevapları. Go testleri güncel olduklarını denetler, sayfanın testleri onları okur
 - `internal/db`: migration'lar ve onları uygulayan kod
@@ -31,7 +33,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/metrics`: sabit etiketli sayaçlar ve `GET /metrics` cevabı; sayaçlar sayıldıkları pakettedir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docs/gercek-claude-denemeleri`: gerçek Claude denemelerinin ham çıktıları; kanıttır, değiştirilmez
-- `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler
+- `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler; `docker-compose.eval.yml`: eval
 
 ## Kurallar
 

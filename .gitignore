@@ -12,3 +12,6 @@ ai-sessions/raw/
 # Arayüzün paketleri ve derleme çıktısı; Docker içinde üretilir
 web/node_modules/
 web/dist/
+
+# make eval raporları; saklanacak olan docs/ altına kopyalanır
+eval-raporlari/

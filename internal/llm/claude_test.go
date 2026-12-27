@@ -155,6 +155,22 @@ func TestClaudeRequest(t *testing.T) {
 	}
 }
 
+// Eval effort'u değiştirebilir, uygulamanın istemcisi değişmez.
+func TestWithEffort(t *testing.T) {
+	api := newFakeAPI(t, func(w http.ResponseWriter, _ *http.Request) {
+		sse(w, messageStart, textStart, textDelta("{}"), ends("end_turn"), messageStop)
+	})
+	for _, c := range []*Claude{api.WithEffort("medium", "low"), api.Claude} {
+		c.Segment(t.Context(), Request{Brief: "b"})
+		c.Content(t.Context(), Request{Brief: "b"}, func(string) {})
+	}
+	for i, want := range []string{"medium", "low", "high", "medium"} {
+		if !strings.Contains(api.bodies[i], `"effort":"`+want+`"`) {
+			t.Errorf("istek %d %s değil", i, want)
+		}
+	}
+}
+
 func TestClaudeStreamsOnlyText(t *testing.T) {
 	log := captureLog(t)
 	api := newFakeAPI(t, func(w http.ResponseWriter, _ *http.Request) {

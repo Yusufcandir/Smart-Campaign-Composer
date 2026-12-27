@@ -57,6 +57,46 @@ Her Claude çağrısı loga tek satır yazar: hangi çağrı, model, süre, toke
 
 Üç denemedeki 126 çağrı, loglardaki token sayılarına ve liste fiyatına göre toplam yaklaşık 0,07 dolar tuttu.
 
+### Doğruluk ölçümü (eval)
+
+`make eval` gerçek Claude'u 31 hazır brief'le dener ve Türkçe bir rapor yazar. **Ücretlidir** ve `.env` içinde key ister; key yoksa mock'a geçmez, hatayla durur.
+
+```sh
+make eval
+```
+
+`make` yoksa aynı komutlar:
+
+```sh
+docker compose -p campaign-eval -f docker-compose.eval.yml down -v
+docker compose -p campaign-eval -f docker-compose.eval.yml build
+docker compose -p campaign-eval -f docker-compose.eval.yml run --rm eval
+docker compose -p campaign-eval -f docker-compose.eval.yml down -v
+```
+
+Uygulamadan ayrı, geçici bir veritabanı kullanır; uygulama açıkken de çalışır. Rapor `eval-raporlari/` klasörüne yazılır, bu klasör commit edilmez. Eval hatayla veya Ctrl+C ile biterse veritabanı container'ı açık kalır, son komut kapatır.
+
+| Ayar | Varsayılan | Anlamı |
+|---|---|---|
+| `EVAL_REPEAT` | 1 | Her brief'in kaç kez deneneceği, en çok 50 |
+| `EVAL_SEGMENT_EFFORT` | `high` | Kitle çağrısının effort ayarı: `low`, `medium`, `high` |
+| `EVAL_CONTENT_EFFORT` | `medium` | Metin çağrısının effort ayarı |
+| `EVAL_MAX_COST` | 0.25 | Dolar olarak maliyet sınırı |
+| `EVAL_BRIEFS` | hepsi | Virgülle ayrılmış brief adları, örneğin `case,veya` |
+
+Ayar komuta eklenir. Effort ayarları yalnızca eval'i etkiler, uygulamanınki değişmez:
+
+```sh
+make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
+```
+
+`make` olmadan: `docker compose -p campaign-eval -f docker-compose.eval.yml run --rm -e EVAL_REPEAT=5 -e EVAL_SEGMENT_EFFORT=medium eval`
+
+- **Maliyet:** Başlamadan çağrı sayısını ve tahmini maliyeti yazar. Varsayılan model ve ayarlarla her tekrar yaklaşık 52 çağrı ve 0,03 dolardır; tahmin üçüncü denemenin token ortalamalarına dayanır. Sıradaki deneme en pahalı hâliyle sınırı aşabilecekse durur, o ana kadarki sonuç raporda kalır.
+- **Brief'ler ve beklenen sonuçlar** [internal/eval/briefs.json](internal/eval/briefs.json) içindedir. Beklenen kurallar elle yazılmıştır.
+- **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, SMS sınırı ve ikinci denemeler.
+- **Ölçülmeyen:** Hitap, üslup ve anlam. Metinler rapora yazılır, onları insan okur.
+
 ### Seed verisi
 
 İlk açılışta 3.000 sahte kullanıcı ve alışveriş geçmişleri yüklenir. Emailler `@example.com`, telefonlar geçersiz `+90 000` alan kodunu kullanır. Tekrar açmak veriyi çoğaltmaz.

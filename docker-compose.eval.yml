@@ -1,0 +1,37 @@
+# make eval bunu kullanır: gerçek Claude'a ücretli istek atar. Uygulamadan ayrı proje adı ve
+# geçici veritabanı vardır.
+services:
+  postgres:
+    image: postgres:17.12-alpine3.25
+    environment:
+      POSTGRES_USER: eval
+      POSTGRES_PASSWORD: eval
+      POSTGRES_DB: eval
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "eval"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  eval:
+    build:
+      context: .
+      target: build
+    command: /out/eval
+    environment:
+      DATABASE_URL: postgres://eval:eval@postgres:5432/eval?sslmode=disable
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EVAL_REPEAT: ${EVAL_REPEAT:-}
+      EVAL_SEGMENT_EFFORT: ${EVAL_SEGMENT_EFFORT:-}
+      EVAL_CONTENT_EFFORT: ${EVAL_CONTENT_EFFORT:-}
+      EVAL_MAX_COST: ${EVAL_MAX_COST:-}
+      EVAL_BRIEFS: ${EVAL_BRIEFS:-}
+      EVAL_DIR: /eval-raporlari
+    volumes:
+      - ./eval-raporlari:/eval-raporlari
+    depends_on:
+      postgres:
+        condition: service_healthy

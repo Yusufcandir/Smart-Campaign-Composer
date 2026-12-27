@@ -500,6 +500,17 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 - Eval kuralın metnini değil, sabit seed ve sabit `as_of` ile **seçtiği kullanıcı kümesini** beklenenle karşılaştırır; eksik ve fazla kişi sayısını yazar. Aynı kitleyi veren farklı yazılmış iki kural eşit sayılır.
 - Varsayılan model `claude-haiku-5-5`. Bütçe 2 dolar olduğu için küçük model seçildi.
 
+### Eval nasıl ölçer
+
+- **Uygulamanın kendi üretim kodu çalışır.** Eval prompt'u, doğrulamayı ve yeniden denemeyi kopyalamaz; yalnızca kitle sorgusuna sabit `as_of` verir ve kampanyayı kaydetmez. Kopya olsaydı uygulama değişince eval eskisini ölçerdi.
+- **Beklenen kurallar elle yazılır.** Claude'un cevabından üretilseydi hatası doğru sayılırdı. Bir test beklenen her koşulun kitleyi değiştirdiğini denetler; değiştirmeyen koşulu Claude atlasa da sonuç doğru görünürdü. Brief'ler prompt'taki örneklerin aynısı değildir, yoksa ezber ölçülürdü.
+- **Key yoksa durur, mock'a geçmez.** Mock'un sonucu gerçek doğruluk sanılabilirdi.
+- **Maliyet sınırı önceden bakar.** Sıradaki denemenin en pahalı hâli kalan bütçeye sığmıyorsa başlamaz. Token sayısı gelmeyen (yarıda kopan) çağrı da en pahalı hâliyle sayılır. Fiyatı koda yazılmamış modelde eval başlamaz, çünkü sınır uygulanamaz.
+- **Tekrarda önce her brief bir kez denenir.** Sınıra erken gelinirse listenin sonu hiç denenmemiş kalmaz.
+- **Rapor prompt ve şemanın özetini (hash) yazar.** İki rapor karşılaştırılırken aynı prompt'un ölçülüp ölçülmediği anlaşılır.
+
+**Bedel:** Fiyatlar koda yazılıdır, liste fiyatı değişirse elle güncellenir. Denemeler sırayla yapılır, çok tekrarlı ölçüm uzun sürer. Hitap ve üslup sayılmaz, raporda insan okur. Sınır bir çağrının girdisini en çok 15.000 token kabul eder.
+
 ### Key ve model seçimi
 
 `ANTHROPIC_API_KEY` doluysa Claude, boşsa mock kullanılır. Seçim açılışta bir kez yapılır. Key yanlışsa hata gösterilir, mock'a geçilmez; pazarlamacı hazır metni gerçek sonuç sanabilirdi. Key açılışta denenmez, internet olmadan da uygulama açılır.

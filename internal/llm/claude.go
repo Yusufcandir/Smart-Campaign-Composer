@@ -3,7 +3,9 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,10 +25,13 @@ import (
 // DefaultModel LLM_MODEL verilmediğinde kullanılır.
 const DefaultModel = string(anthropic.ModelClaudeHaiku5_5)
 
-// Düşünme de bu sınırlara dahildir.
+// MaxTokens tek çağrının çıktı sınırıdır, düşünme de dahildir.
+const MaxTokens = 8192
+
+// Uygulamanın kullandığı effort ayarları. Eval başka bir değeri WithEffort ile dener.
 const (
-	segmentMaxTokens = 8192
-	contentMaxTokens = 8192
+	SegmentEffort = string(anthropic.OutputConfigEffortHigh)
+	ContentEffort = string(anthropic.OutputConfigEffortMedium)
 )
 
 var (
@@ -50,8 +55,9 @@ var Tokens = metrics.New("counter", "campaign_llm_tokens_total", "Tokens reporte
 
 // Claude gerçek Claude API istemcisidir.
 type Claude struct {
-	client anthropic.Client
-	model  string
+	client                       anthropic.Client
+	model                        string
+	segmentEffort, contentEffort string
 }
 
 // NewClaude istemciyi kurar, istek atmaz. SDK'nın ortam değişkenlerini kendi okuması
@@ -63,8 +69,25 @@ func NewClaude(key, model string, opts ...option.RequestOption) *Claude {
 			option.WithAPIKey(key),
 			option.WithMaxRetries(0), // yeniden denemeyi çağıran yönetir
 		}, opts...)...),
-		model: model,
+		model:         model,
+		segmentEffort: SegmentEffort,
+		contentEffort: ContentEffort,
 	}
+}
+
+// WithEffort effort ayarları değiştirilmiş bir kopya döner.
+func (c Claude) WithEffort(segment, content string) *Claude {
+	c.segmentEffort, c.contentEffort = segment, content
+	return &c
+}
+
+// PromptHashes iki çağrının system prompt'unun ve şemasının özetidir; hangi metnin ölçüldüğünü belli eder.
+func PromptHashes() (segment, content string) {
+	hash := func(prompt string, schema []byte) string {
+		sum := sha256.Sum256(append([]byte(prompt+"\x00"), schema...))
+		return hex.EncodeToString(sum[:6])
+	}
+	return hash(segmentPrompt, segmentSchemaJSON), hash(contentPrompt, contentSchemaJSON)
 }
 
 // input user mesajıdır. Brief system prompt'a girmez, JSON değeri olarak gider.
@@ -86,20 +109,20 @@ type limit struct {
 }
 
 func (c *Claude) Segment(ctx context.Context, req Request) (string, error) {
-	return c.call(ctx, "segment", anthropic.OutputConfigEffortHigh, segmentMaxTokens, segmentPrompt, segmentSchema,
+	return c.call(ctx, "segment", c.segmentEffort, segmentPrompt, segmentSchema,
 		input{Brief: req.Brief, Previous: req.Previous, Problem: req.Problem}, func(string) {})
 }
 
 func (c *Claude) Content(ctx context.Context, req Request, onChunk func(string)) (string, error) {
 	toLimit := func(l message.Limit) limit { return limit{l.Max, l.Name} }
-	return c.call(ctx, "content", anthropic.OutputConfigEffortMedium, contentMaxTokens, contentPrompt, contentSchema,
+	return c.call(ctx, "content", c.contentEffort, contentPrompt, contentSchema,
 		input{Brief: req.Brief, Previous: req.Previous, Problem: req.Problem,
 			Limits: &limits{toLimit(req.SMS), toLimit(req.EmailSubject)}}, onChunk)
 }
 
 // call tek istek atar, metni parça parça onChunk'a verir ve çağrıyı loglar. Logda brief,
 // çıktı ve API'nin hata metni yoktur; hata metni isteğin bir parçasını içerebilir.
-func (c *Claude) call(ctx context.Context, name string, effort anthropic.OutputConfigEffort, maxTokens int64,
+func (c *Claude) call(ctx context.Context, name, effort string,
 	system string, schema map[string]any, in input, onChunk func(string)) (string, error) {
 	var user bytes.Buffer
 	enc := json.NewEncoder(&user)
@@ -112,11 +135,11 @@ func (c *Claude) call(ctx context.Context, name string, effort anthropic.OutputC
 	var res *http.Response
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
-		MaxTokens: maxTokens,
+		MaxTokens: MaxTokens,
 		System:    []anthropic.TextBlockParam{{Text: system}},
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user.String()))},
 		OutputConfig: anthropic.OutputConfigParam{
-			Effort: effort,
+			Effort: anthropic.OutputConfigEffort(effort),
 			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
 	}, option.WithResponseInto(&res))
