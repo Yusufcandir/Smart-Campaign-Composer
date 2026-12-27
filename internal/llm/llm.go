@@ -24,6 +24,9 @@ type Client interface {
 type Request struct {
 	Brief string
 
+	// Yalnızca Content için: seçilen kitlenin okunur cümlesi.
+	Audience string
+
 	// Yalnızca Content için. İlk denemede de doludur, model sınırı baştan bilir.
 	SMS          message.Limit
 	EmailSubject message.Limit

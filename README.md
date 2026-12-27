@@ -59,7 +59,7 @@ Her Claude çağrısı loga tek satır yazar: hangi çağrı, model, süre, toke
 
 ### Doğruluk ölçümü (eval)
 
-`make eval` gerçek Claude'u 31 hazır brief'le dener ve Türkçe bir rapor yazar. **Ücretlidir** ve `.env` içinde key ister; key yoksa mock'a geçmez, hatayla durur.
+`make eval` gerçek Claude'u 34 hazır brief'le dener ve Türkçe bir rapor yazar. **Ücretlidir** ve `.env` içinde key ister; key yoksa mock'a geçmez, hatayla durur.
 
 ```sh
 make eval
@@ -92,20 +92,22 @@ make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
 
 `make` olmadan: `docker compose -p campaign-eval -f docker-compose.eval.yml run --rm -e EVAL_REPEAT=5 -e EVAL_SEGMENT_EFFORT=medium eval`
 
-- **Maliyet:** Başlamadan çağrı sayısını ve tahmini maliyeti yazar. Varsayılan model ve ayarlarla her tekrar yaklaşık 52 çağrı ve 0,03 dolardır; tahmin üçüncü denemenin token ortalamalarına dayanır. Sıradaki deneme en pahalı hâliyle sınırı aşabilecekse durur, o ana kadarki sonuç raporda kalır.
+- **Maliyet:** Başlamadan çağrı sayısını ve tahmini maliyeti yazar. Varsayılan model ve ayarlarla her tekrar yaklaşık 58 çağrı ve 0,035 dolardır; tahmin üçüncü denemenin token ortalamalarına dayanır. Sıradaki deneme en pahalı hâliyle sınırı aşabilecekse durur, o ana kadarki sonuç raporda kalır.
 - **Brief'ler ve beklenen sonuçlar** [internal/eval/briefs.json](internal/eval/briefs.json) içindedir. Beklenen kurallar elle yazılmıştır.
-- **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, SMS sınırı ve ikinci denemeler.
+- **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, kitle tutarının ilk çıktıda ve gösterilen metinde geçmesi, teklif tutarının SMS'te veya email'de eksik olması, SMS sınırı ve ikinci denemeler.
 - **Ölçülmeyen:** Hitap, üslup ve anlam. Metinler rapora yazılır, onları insan okur.
 
-27 Aralık 2026'da `claude-haiku-5-5` ile 31 brief'in tamamı üç kez ölçüldü. Her ölçümde her brief 5 kez denendi. Kitle prompt'u üçünde de aynıdır; metin prompt'u ikinci ölçümden sonra değişti:
+27 Aralık 2026'da `claude-haiku-5-5` ile brief'lerin tamamı dört kez ölçüldü, her brief 5 kez denendi. İlk üç ölçümde 31 brief vardı ve kitle prompt'u aynıydı. Son ölçümde brief sayısı 34'tür ve kitle prompt'u da yenidir (`f6e548814c97`):
 
 | Metin prompt'u | Kitle effort'u | Doğru sonuç | Gereksiz uyarı | Maliyet | Rapor |
 |---|---|---|---|---|---|
-| Şimdiki (`ce9ebca00915`) | `high` | 155/155 | 9/100 | 0,17 $ | [21:19](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
-| Önceki (`610e3862f48f`) | `high` | 155/155 | 10/100 | 0,15 $ | [20:14](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) |
-| Önceki (`610e3862f48f`) | `medium` | 152/155 | 26/97 | 0,14 $ | [20:29](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
+| Şimdiki (`891538678c7e`) | `high` | 170/170 | 9/115 | 0,19 $ | [23:00](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) |
+| İkinci (`ce9ebca00915`) | `high` | 155/155 | 9/100 | 0,17 $ | [21:19](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
+| İlk (`610e3862f48f`) | `high` | 155/155 | 10/100 | 0,15 $ | [20:14](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) |
+| İlk (`610e3862f48f`) | `medium` | 152/155 | 26/97 | 0,14 $ | [20:29](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
 
-- **Uygulama ilk satırdaki ayarla çalışır.** Parantezdeki değer raporda yazan prompt özetidir (hash).
+- **Uygulama ilk satırdaki ayarla ve prompt'larla çalışır.** Parantezdeki değer raporda yazan prompt özetidir (hash).
+- **Ara ölçüm:** Metin prompt'unun kitle cümlesi eklenen ilk hali (`cab5c8876bfc`) yalnızca 4 brief ve 10'ar denemeyle [ölçüldü](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md): doğru sonuç 37/40. Kalan 3 deneme `ayni-tutar` brief'inde boşuna durdu. İki prompt bu sonuca göre [düzeltildi](DECISIONS.md#kitle-tutarı); ilk satır düzeltilmiş halleridir.
 - **Doğru sonuç metni ölçmez:** çalışması gereken brief'te doğru kitlenin seçildiğini, durması gerekende doğru türle durulduğunu sayar. Metin prompt'unun etkisi ve kalan kusurlar [DECISIONS.md](DECISIONS.md#hitap-ve-kitle-bilgisi) içindedir.
 - **`medium`'daki üç hata** case'in brief'inde çıktı: "gönder" gönderim zamanı sayıldı. Kitle çağrısı bu yüzden `high` kullanır.
 
@@ -470,6 +472,7 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - **Mesajda yalnızca yüzde oranı, bağlantı ve kitlenin harcama sınırı kontrol edilir.** Uydurulmuş başka bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. `https://` olmadan yazılmış, uzantısı yaygın olmayan bir adres de gözden kaçar.
 - **Kitle tutarının metne teklif koşulu gibi yazılması her zaman yakalanmaz.** Yazıyla tutar ("dört bin lira") ve tutarsız yazılmış koşul ("yüksek tutarlı alışverişlerinizde") gözden kaçar. Brief kitle tutarını iki veya daha çok kez yazıyorsa bu denetim yapılmaz, çünkü tutar teklifin de koşulu olabilir.
 - Teklif kitle tutarını yeniden yazmadan kullanıyorsa ("4.000 TL harcayanlara, aynı tutarın üzerindeki alışverişte %10") doğru metin de uyarı alır.
+- **Kitlenin şehri kampanyanın yeri gibi yazılabilir.** Bunu yalnızca prompt önler, kod denetlemez. Şehir seçen kampanyada metni onaylamadan önce okuyun.
 - **Rakamsız indirim ifadeleri yakalanmaz.** Mesaj "yarı fiyatına" veya "iki kat indirim" derse bu, brief'teki oranla karşılaştırılmaz.
 - "%30 veya 50" ve "%20-30-40" yazımlarında son sayı oran olarak tanınmaz.
 - Onaydan sonra alışveriş yapan kişi mesajı yine alır.

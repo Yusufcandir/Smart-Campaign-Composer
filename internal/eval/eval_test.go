@@ -212,6 +212,37 @@ func TestTextChecks(t *testing.T) {
 		"- Yeniden denendi: Brief'te olmayan oran: %50", "SMS: İndirim başladı\n\nKonu: Haber\n\n%30 indirim")
 }
 
+// Gerçek üç brief ve ilk çıktısı başka nedenle reddedilen bir brief. İlk çıktı ile gösterilen metin ayrı sayılır.
+func TestSpendAmountsAreCounted(t *testing.T) {
+	all, err := Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	briefs, err := pick(all, "harcama-ve-indirim,ayni-tutar,farkli-tutar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	briefs = append(briefs, brief(t, `{"id": "sonra-yazildi", "brief": "Toplam 1.000 TL harcayanlara teşekkür et", "rule": {"total_spend": {"min_tl": 1000, "max_tl": null}}}`))
+	spent := func(tl int) []string {
+		return []string{fmt.Sprintf(`{"unsupported": [], "segment": {"cities": null, "cart": null, "purchase": null, "total_spend": {"min_tl": %d, "max_tl": null}}}`, tl)}
+	}
+	client := claude(t, map[string]answers{
+		briefs[0].Brief: {spent(4000), []string{texts("%40", "4.000 TL üzeri %40"), texts("%40", "%40")}},
+		briefs[1].Brief: {spent(3000), []string{texts("3.000 TL üzeri %10", "3 bin TL üzeri %10")}},
+		briefs[2].Brief: {spent(2500), []string{texts("2.500 TL üzeri kargo", "500 TL"), texts("Kargo ücretsiz", "500 TL üzeri kargo ücretsiz")}},
+		briefs[3].Brief: {spent(1000), []string{texts("%50", "Teşekkürler"), texts("1.000 TL için teşekkürler", "Teşekkürler")}},
+	})
+	report, _, err := run(t, seeded(t), client, config(t, briefs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, report, "| Doğru kitle | 4/4 |", "| İkinci deneme, metin | 3 |",
+		"| Kitle tutarı yazıldı, ilk çıktıda | 2/3 |", "| Kitle tutarı yazıldı, gösterilen metinde | 1/3 |",
+		"| Teklif tutarı SMS'te veya email'de eksik | 1/2 |",
+		"- Kitle tutarı ilk çıktıda: 4.000 TL", "- Kitle tutarı ilk çıktıda: 2.500 TL", "- Kitle tutarı gösterilen metinde: 1.000 TL",
+		"- Teklif tutarı eksik: SMS'te 500 TL\n")
+}
+
 // Sınır, sıradaki deneme en pahalı hâliyle sığmıyorsa durdurur; harcama sınırı hiç geçmez.
 func TestCostLimitStopsAndKeepsResults(t *testing.T) {
 	stop := func(id string) Brief { return brief(t, `{"id": "`+id+`", "brief": "`+id+`", "stop": ["audience"]}`) }

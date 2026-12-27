@@ -141,7 +141,7 @@ func TestHappyPath(t *testing.T) {
 func TestFirstAttemptCarriesLimits(t *testing.T) {
 	client := contentScript(says(validContent))
 	run(t.Context(), client, people)
-	want := llm.Request{Brief: brief,
+	want := llm.Request{Brief: brief, Audience: "Bütün kullanıcılar",
 		SMS:          message.Limit{Max: 160, Name: 18}, // yedek hitap
 		EmailSubject: message.Limit{Max: 80, Name: 23}}
 	if client.contReqs[0] != want {
@@ -271,6 +271,24 @@ func TestTooLongText(t *testing.T) {
 }
 
 // Kitle tutarı metinde reddedilir; ikinci deneme de yazarsa metin uyarıyla gösterilir.
+// "4.000 TL'yi geçen" için kural 4001 olabilir. Metindeki 4.000 TL yine yakalanır, sorun ve uyarı onu gösterir.
+func TestSpendLimitOffByOne(t *testing.T) {
+	const text = `{"sms": "4.000 TL üzeri %40", "email_subject": "%40", "email_body": "%40"}`
+	client := contentScript(says(text), says(text))
+	client.segment = []reply{says(`{"segment": {"cities": null, "cart": null, "purchase": null,
+		"total_spend": {"min_tl": 4001, "max_tl": null}}, "unsupported": []}`)}
+	c := last[contentEvent](t, new(recorder).runBrief(t.Context(), "Toplam 4.000 TL'yi geçenlere %40 indirimi bildir.", client, people))
+	if len(client.contReqs) != 2 {
+		t.Fatalf("%d çağrı", len(client.contReqs))
+	}
+	if p := client.contReqs[1].Problem; !strings.Contains(p, "4.000 TL") || strings.Contains(p, "4.001") {
+		t.Errorf("neden = %q", p)
+	}
+	if len(c.Warnings) != 1 || !strings.HasPrefix(c.Warnings[0], "4.000 TL brief'te kitle koşulu") {
+		t.Errorf("uyarılar = %q", c.Warnings)
+	}
+}
+
 func TestSpendLimitInText(t *testing.T) {
 	const (
 		once    = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
@@ -319,6 +337,9 @@ func TestSpendLimitInText(t *testing.T) {
 			}
 			if tt.first == spend && tt.second != "" {
 				problem := client.contReqs[1].Problem
+				if a := client.contReqs[1].Audience; a != "En az bir alışverişi olup toplam harcaması en az 4.000 TL olan kullanıcılar" {
+					t.Errorf("ikinci denemede kitle = %q", a)
+				}
 				if !strings.Contains(problem, "4.000 TL") || !strings.Contains(problem, "teklifin koşulu değildir") {
 					t.Errorf("neden = %q", problem)
 				}

@@ -33,6 +33,7 @@ Kampanyanın kendi tarihi gönderim zamanı değildir, onu unsupported'a yazma. 
 
 3. kind content: Metnin kendisiyle ilgili istekler. Bunlar metin yazılırken karşılanır, bu yüzden listeye ekleme: indirim oranı, kampanya konusu, ton, uzunluk, kanal ("yalnızca SMS at"), bağlantı. Burada sayılmayan ama kitle koşulu veya gönderim zamanı da olmayan bir istek varsa kind content ile yaz.
 - "Konya'dakilere kış indirimini duyur. Resmi bir dil kullan, iki cümleyi geçme.": Resmi dil ton, iki cümle uzunluktur; unsupported boş kalır.
+- Teklifin kendi geçerlilik koşulu kitle koşulu değildir, kurala ve unsupported'a yazma. "Edirne'dekilere 600 TL ve üzeri siparişlerde geçerli hediye paketini duyur.": 600 TL hediye paketinin koşuludur, kitle yalnızca Edirne'dir. Müşterinin geçmiş harcaması ise kitle koşuludur; belirli bir dönemdeki harcama yine kind audience ile yazılır.
 - Bir isteğin kitleyi mi metni mi anlattığından emin değilsen kind audience yaz. Kitle koşulunu content sayma.
 
 Brief belirli bir kitle söylemiyorsa bütün koşullar null, unsupported boş olur.

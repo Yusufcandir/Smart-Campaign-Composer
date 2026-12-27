@@ -54,6 +54,9 @@ type attempt struct {
 	missingRates                    []string // brief'te olup metinlerin birinde olmayan oran veya bağlantı
 	draftExtras, shownExtras        []string // brief'te olmayan oran veya bağlantı; drafts bütün çıktılardır
 	draftsOverLimit, shownOverLimit int      // SMS
+	firstRead                       bool     // okunabilen bir ilk çıktı var
+	firstSpend, shownSpend          []string // metne yazılan kitle tutarı
+	missingOffer                    []string // teklif tutarının geçmediği metinler
 
 	took    time.Duration
 	tokens  tokens
@@ -222,7 +225,7 @@ func try(ctx context.Context, pool *pgxpool.Pool, client llm.Client, b Brief, ex
 			a.outcome = wrongKind
 		}
 	}
-	a.checkTexts(b.Brief, rec.contents)
+	a.checkTexts(b, rec.contents)
 	return a, rec.permanent, nil
 }
 
@@ -251,8 +254,8 @@ func (a *attempt) read(event string, data any) {
 }
 
 // checkTexts metinlerde kodla denetlenebilenleri sayar. Hitap ve üslup raporda elle okunur.
-func (a *attempt) checkTexts(brief string, drafts []output) {
-	want := facts(brief)
+func (a *attempt) checkTexts(b Brief, drafts []output) {
+	want := facts(b.Brief)
 	for _, d := range drafts {
 		var f struct {
 			SMS          string
@@ -262,7 +265,12 @@ func (a *attempt) checkTexts(brief string, drafts []output) {
 		if json.Unmarshal([]byte(d.text), &f) != nil {
 			continue
 		}
-		a.draftExtras = append(a.draftExtras, absent(facts(f.SMS+"\n"+f.EmailSubject+"\n"+f.EmailBody), want)...)
+		all := f.SMS + "\n" + f.EmailSubject + "\n" + f.EmailBody
+		if !a.firstRead && b.limitsSpend() {
+			a.firstSpend = b.Rule.SpendIn(b.Brief, all)
+		}
+		a.firstRead = true
+		a.draftExtras = append(a.draftExtras, absent(facts(all), want)...)
 		if d.req.SMS.Excess(f.SMS) > 0 {
 			a.draftsOverLimit++
 		}
@@ -280,6 +288,18 @@ func (a *attempt) checkTexts(brief string, drafts []output) {
 	}
 	if drafts[0].req.SMS.Excess(a.sms) > 0 {
 		a.shownOverLimit = 1
+	}
+	if b.limitsSpend() {
+		a.shownSpend = b.Rule.SpendIn(b.Brief, a.sms+"\n"+a.subject+"\n"+a.body)
+	}
+	if b.OfferTL != 0 {
+		offer := float64(b.OfferTL)
+		if !slices.Contains(message.Amounts(a.sms), offer) {
+			a.missingOffer = append(a.missingOffer, fmt.Sprintf("SMS'te %d TL", b.OfferTL))
+		}
+		if !slices.Contains(message.Amounts(a.subject+"\n"+a.body), offer) {
+			a.missingOffer = append(a.missingOffer, fmt.Sprintf("email'de %d TL", b.OfferTL))
+		}
 	}
 }
 

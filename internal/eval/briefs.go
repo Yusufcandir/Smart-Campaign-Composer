@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/segment"
 )
 
@@ -24,6 +25,13 @@ type Brief struct {
 	Stop  []string      `json:"stop"` // üretim durmalı; desteklenmeyen isteklerin türleri
 	// WarningOK metinle ilgisiz bir istek içerdiği için uyarının gereksiz sayılmadığını söyler.
 	WarningOK bool `json:"warning_ok"`
+	OfferTL   int  `json:"offer_tl"` // teklifin tutarı, metinlerde geçmelidir; yoksa 0
+}
+
+// limitsSpend uygulamanın bu brief'te kitle tutarını metinde aradığını söyler. Tutar teklifin de
+// koşuluysa aranmaz.
+func (b Brief) limitsSpend() bool {
+	return b.Rule != nil && b.Rule.SpendIn(b.Brief, b.Rule.Describe()) != nil
 }
 
 // Briefs listeyi okur. Bozuk bir beklenti ücretli çağrılardan önce hata verir.
@@ -40,6 +48,9 @@ func Briefs() ([]Brief, error) {
 			return nil, fmt.Errorf("briefs.json: %q eksik, tekrar ediyor veya hem rule hem stop içeriyor", b.ID)
 		}
 		seen[b.ID] = true
+		if b.OfferTL != 0 && (b.Rule == nil || !slices.Contains(message.Amounts(b.Brief), float64(b.OfferTL))) {
+			return nil, fmt.Errorf("briefs.json: %s: offer_tl brief'te geçmiyor veya rule yok", b.ID)
+		}
 		if b.Rule != nil {
 			// Uygulamanın kabul etmeyeceği bir kural beklenemez.
 			output, _ := json.Marshal(map[string]any{"segment": b.Rule, "unsupported": []string{}})

@@ -93,6 +93,7 @@ func PromptHashes() (segment, content string) {
 // input user mesajıdır. Brief system prompt'a girmez, JSON değeri olarak gider.
 type input struct {
 	Brief    string  `json:"brief"`
+	Audience string  `json:"audience,omitempty"`
 	Limits   *limits `json:"limits,omitempty"`
 	Previous string  `json:"previous_output,omitempty"`
 	Problem  string  `json:"problem,omitempty"`
@@ -116,7 +117,7 @@ func (c *Claude) Segment(ctx context.Context, req Request) (string, error) {
 func (c *Claude) Content(ctx context.Context, req Request, onChunk func(string)) (string, error) {
 	toLimit := func(l message.Limit) limit { return limit{l.Max, l.Name} }
 	return c.call(ctx, "content", c.contentEffort, contentPrompt, contentSchema,
-		input{Brief: req.Brief, Previous: req.Previous, Problem: req.Problem,
+		input{Brief: req.Brief, Audience: req.Audience, Previous: req.Previous, Problem: req.Problem,
 			Limits: &limits{toLimit(req.SMS), toLimit(req.EmailSubject)}}, onChunk)
 }
 

@@ -67,6 +67,7 @@ func (r *report) markdown() string {
 	price := prices[r.Model]
 
 	var run, stop, promised, all []attempt // promised: brief'inde oran veya bağlantı olup metni üretilenler
+	var spend, offer []attempt             // spend: kitle tutarı metinde aranan brief'ler, offer: teklifinde tutar olanlar
 	needless, warned := 0, 0
 	for _, b := range r.Briefs {
 		as := r.attempts[b.ID]
@@ -79,6 +80,12 @@ func (r *report) markdown() string {
 				warned += count(as, func(a attempt) bool { return a.rule != "" })
 				needless += count(as, func(a attempt) bool { return len(a.warnings) > 0 })
 			}
+		}
+		if b.limitsSpend() {
+			spend = append(spend, as...)
+		}
+		if b.OfferTL != 0 {
+			offer = append(offer, as...)
 		}
 		if len(facts(b.Brief)) > 0 {
 			for _, a := range as {
@@ -134,6 +141,10 @@ func (r *report) markdown() string {
 	p("| Brief'teki oran ve bağlantı SMS'te ve email'de var | %d/%d |", count(promised, func(a attempt) bool { return len(a.missingRates) == 0 }), len(promised))
 	p("| Brief'te olmayan oran veya bağlantı, ilk çıktılar dahil | %d |", count(all, func(a attempt) bool { return len(a.draftExtras) > 0 }))
 	p("| Brief'te olmayan oran veya bağlantı, gösterilen metinde | %d |", count(all, func(a attempt) bool { return len(a.shownExtras) > 0 }))
+	shown := func(a attempt) bool { return a.texts }
+	p("| Kitle tutarı yazıldı, ilk çıktıda | %d/%d |", count(spend, func(a attempt) bool { return len(a.firstSpend) > 0 }), count(spend, func(a attempt) bool { return a.firstRead }))
+	p("| Kitle tutarı yazıldı, gösterilen metinde | %d/%d |", count(spend, func(a attempt) bool { return len(a.shownSpend) > 0 }), count(spend, shown))
+	p("| Teklif tutarı SMS'te veya email'de eksik | %d/%d |", count(offer, func(a attempt) bool { return len(a.missingOffer) > 0 }), count(offer, shown))
 	p("| SMS sınırı aşıldı, ilk çıktılar dahil | %d |", count(all, func(a attempt) bool { return a.draftsOverLimit > 0 }))
 	p("| SMS sınırı aşıldı, gösterilen metinde | %d |", count(all, func(a attempt) bool { return a.shownOverLimit > 0 }))
 	p("| İkinci deneme, kitle | %d |", count(all, func(a attempt) bool { return a.segmentCalls > 1 }))
@@ -202,6 +213,15 @@ func (r *report) markdown() string {
 			}
 			if len(a.draftExtras) > 0 {
 				p("- Brief'te olmayan: %s", oneLine(strings.Join(a.draftExtras, ", ")))
+			}
+			if len(a.firstSpend) > 0 {
+				p("- Kitle tutarı ilk çıktıda: %s", strings.Join(a.firstSpend, ", "))
+			}
+			if len(a.shownSpend) > 0 {
+				p("- Kitle tutarı gösterilen metinde: %s", strings.Join(a.shownSpend, ", "))
+			}
+			if len(a.missingOffer) > 0 {
+				p("- Teklif tutarı eksik: %s", strings.Join(a.missingOffer, ", "))
 			}
 			if a.draftsOverLimit > 0 {
 				p("- SMS sınırını aşan çıktı: %d", a.draftsOverLimit)

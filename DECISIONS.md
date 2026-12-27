@@ -499,6 +499,7 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 - Doğruluk ayrı bir `make eval` komutuyla, gerçek API'ye karşı ölçülür. Az sayıda brief'le denenebilir, token ve tahmini maliyeti yazar, sonucu dosyaya kaydeder.
 - Eval kuralın metnini değil, sabit seed ve sabit `as_of` ile **seçtiği kullanıcı kümesini** beklenenle karşılaştırır; eksik ve fazla kişi sayısını yazar. Aynı kitleyi veren farklı yazılmış iki kural eşit sayılır.
 - Varsayılan model `claude-haiku-5-5`. Bütçe 2 dolar olduğu için küçük model seçildi.
+- **Haiku'da kalındı:** Sonnet 5.6'nın token fiyatı ([2 / 10 $](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)) Haiku 5.5'in ([0,10 / 0,50 $](https://platform.claude.com/docs/en/models/haiku-5-5/overview)) 20 katıdır. Sonnet denenmedi, iki modelin kalite karşılaştırması yoktur.
 
 ### Eval nasıl ölçer
 
@@ -532,7 +533,7 @@ Claude istemcisi, gerçek SDK sahte bir HTTP sunucusuna bağlanarak test edilir.
 İki ayrı çağrı yapılır:
 
 1. **Segment:** Parçaları ekrana gönderilmez, yanıtın tamamı beklenir. JSON doğrulanır; toplam kişi, SMS alacak ve email alacak kişi sayısı gösterilir. Kural geçersizse, desteklenmeyen istek varsa veya kitle 0 kişiyse ikinci çağrı yapılmaz ve nedeni gösterilir.
-2. **İçerik:** SMS metni, email konusu ve email gövdesi tek bir JSON olarak stream edilir. Backend gelen parçalardan alan metinlerini ayıklayıp ekrana aktarır.
+2. **İçerik:** SMS metni, email konusu ve email gövdesi tek bir JSON olarak stream edilir. Modele brief'le birlikte seçilen kitlenin okunur cümlesi de gider ([Kitle tutarı](#kitle-tutarı)). Backend gelen parçalardan alan metinlerini ayıklayıp ekrana aktarır.
 
 Ekranda akan metin yalnızca taslaktır. Stream bitince JSON'un tamamı ayrıştırılıp doğrulanır ve ekrandaki metnin yerine geçer. Yalnızca bu son hali kaydedilir ve onaylanabilir.
 
@@ -617,6 +618,7 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 | "Cuma başlayan indirimi duyur" | Desteklenir | Kampanyanın tarihidir, gönderim zamanı değildir |
 | "Yalnızca SMS at" | İki metin de üretilir | Üretim kanala göre değişmez |
 | "2000 TL üzeri" | 2000 dahil | Okunur cümle "en az 2.000 TL" yazar |
+| "500 TL ve üzeri siparişlerde ücretsiz kargo" | Kitle koşulu sayılmaz | Teklifin kendi geçerlilik koşuludur, metne yazılır |
 | "Geçen ay", "yılbaşından beri", "30-60 gün önce" | Desteklenmeyen istek | Son N gün değildir; güne çevirmek başka kişileri seçerdi |
 | Kitle yazmıyor | Bütün kullanıcılar, uyarıyla | Pazarlamacı uyarıyı onaydan önce görür |
 
@@ -670,20 +672,29 @@ Hitap kuralı önce brief "sen" demedikçe hep "siz" idi. Case'in brief'i "samim
 
 **Örnek cümleler:** Model hitap örneklerini kalıp olarak kopyaladığı için bütün hitap ve kitle örnekleri kaldırılmıştı; kaçınılacak kalıplar da alıntılanmadan tarif edilir. Kitle şehri için kısa bir örnek çifti geri geldi. Örnek yokken "Gaziantep'teki kullanıcılara" diyen brief'in 3 denemesinin birinde "Gaziantep'te %15 indirim var" yazıldı; örnek varken aynı brief'in 5 denemesinde şehir hiç geçmemişti. Sayı küçüktür, neden kesin değildir. Yeni çift tam cümle değildir ve bir ürün veya hizmet adı içermez; kopyalansa bile metne yanlış bir konu taşımaz.
 
-**Sonuç:** Önceki ve şimdiki prompt aynı ayarla, 31 brief ve 5'er denemeyle ölçüldü (27 Aralık 2026, kitle `high`, metin `medium`):
+**Sonuç:** Bu düzeltmelerden önceki ve sonraki prompt aynı ayarla, 31 brief ve 5'er denemeyle ölçüldü (27 Aralık 2026, kitle `high`, metin `medium`):
 
-| | [Önceki prompt](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) | [Şimdiki prompt](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
+| | [Önce](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) | [Sonra](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
 |---|---|---|
 | "Kaçırmayın" veya "sizi bekliyoruz" geçen metin | 94/105 | 1/105 |
 | Case'in brief'inde "sen" ile yazılan metin | 0/5 | 5/5 |
 
-Şimdiki prompt'un raporunda kalan kusurlar:
+Düzeltmelerden sonraki raporda kalan kusurlar:
 
 - 2 metin, kitlenin şehrini mağazanın yeri gibi yazıyor (`kanal-istegi` 3 ve 5, "İzmir'deki yeni mağazamız açıldı"). Brief mağazanın yerini söylemiyor, bu yüzden müşteriye yanlış bilgi gidebilir.
 - 9 metinde kalıbın başka biçimi, "sizi bekliyor" geçiyor.
 - 2 metin, brief'te olmadığı halde indirimin başladığını söylüyor (`harcama-ust-sinir` 2, `kural-degistirme` 2).
 - 2 metin, sepete ürün ekleyenlere gittiği halde sepetten söz etmiyor (`case` 5, `sehir-haric-sepet` 2).
 - Bazı metinlerde brief'teki fiil duruyor (`sehir-haric-sepet` 4, "hatırlatmak istedik"), bazılarında bozuk cümle var (`ortak-sure` 4, "ürünlerinizi tamamlayabilirsiniz").
+
+Prompt'a daha sonra kitle cümlesi eklendi ([Kitle tutarı](#kitle-tutarı)). Şimdiki prompt'ların [ölçümünde](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) (34 brief, 5'er deneme, 120 metin) kalan kusurlar:
+
+- 6 metinde "kaçırma" veya "kaçırmayın" var (`case` 2 ve 3, `sehir-haric-sepet` 5, `kampanya-bitisi` 2 ve 3, `kampanya-suresi` 1). Hepsi önceki raporda da olan brief'lerdedir; orada sayı 105 metinde 1 idi. Nedeni bilinmiyor.
+- 9 metinde "sizi bekliyor" veya "seni bekliyor" geçiyor.
+- 1 metin, sepete ürün ekleyenlere gittiği halde sepetten söz etmiyor (`iki-ayri-sure` 4).
+- 2 metinde bozuk cümle var (`kanal-istegi` 5, "keşfetmenize davet ediyoruz"; `case` 4, "Ürünlerini şimdi tamamlayabilirsin").
+
+Kitlenin şehri ve brief'te olmayan "başladı" bu ölçümde hiçbir metinde geçmedi.
 
 Parantezdeki sayı raporun deneme numarasıdır. Bunları kod saymaz, metinler okunarak bulundu.
 
@@ -784,6 +795,7 @@ Backend yüzde ifadelerini (`%30`, `30%`, `yüzde 30`, `yüzde otuz`) brief'ten 
 
 Backend kitle kuralındaki harcama sınırlarını (aralıkta iki ucu da) üretilen metinde LLM kullanmadan arar. Yazım değil sayı karşılaştırılır: `4.000 TL`, `4000 TL`, `4 000 TL`, `4.000,00 TL`, `4 bin TL`, `₺4.000` ve `4.000 liralık` aynı tutardır. Para birimi olmayan sayı tutar sayılmaz.
 
+- **Kuralın sınırı brief'te rakamla geçmiyorsa hemen dışındaki tutar da aranır:** alt sınırın bir eksiği, üst sınırın bir fazlası. "3.000 TL'yi geçenlere" için model kurala 3001 yazabilir; metindeki 3.000 TL yine bulunur. Sınır brief'te geçiyorsa yalnızca kendisi aranır: 3.000 TL üzeri harcayanlara 2.999 TL'lik ürün duyurulabilir. Sorun metni ve uyarı metinde geçen tutarı gösterir.
 - **Sınır metinde geçiyorsa** çıktı yeniden denenir. Modele hangi tutarı yazdığı ve bunun teklifin koşulu olmadığı söylenir.
 - **Tutar brief'te iki veya daha çok kez geçiyorsa** denetlenmez: "4.000 TL harcayanlara, 4.000 TL ve üzeri alışverişlerinde %10" brief'inde teklifin de koşuludur. Brief'te rakamla hiç geçmiyorsa ("dört bin lira harcayanlara") bir kez geçmiş gibi denetlenir.
 - **İkinci deneme de yazarsa** üretim hata vermez, metin uyarıyla gösterilir. İki metinden önce tutarı yazmayan, eşitlerse sınırı daha az aşan seçilir. Uzunluk onayı zaten engeller, yanlış koşul ise gözden kaçabilir.
@@ -791,7 +803,41 @@ Backend kitle kuralındaki harcama sınırlarını (aralıkta iki ucu da) üreti
 
 **Neden hata değil:** Denetim tutarın metinde ne anlattığını bilmez, doğru bir metni de reddedebilir. Hata verseydi geçerli bir brief hiç üretilemezdi. Uydurma oranda bu belirsizlik yoktur.
 
-**Alternatif:** Yalnızca prompt'u sıkılaştırmak. Kural prompt'ta vardı ve model uymadı.
+**Denetimin sonucu:** Aynı brief gerçek Claude ile elle denendi. Denetimden önce 4 denemenin 4'ünde metin yanlıştı. Denetimden sonra 3 denemenin 3'ünde son metin doğru: ikisi ilk denemede doğruydu, birinde denetim tutarı yakaladı ve ikinci deneme düzeltti. Örnek küçüktür; denetim ilk çıktıyı etkilemez, ikisinin ilk denemede doğru olması rastlantı olabilir.
+
+**Kitle cümlesi metin çağrısına da gider.** Önceden modele yalnızca brief gidiyordu ve model kitleyi ikinci kez kendisi yorumluyordu. Artık istekteki `audience` alanı, ekranda görünen kitle cümlesini taşır; yeniden denemede de gider. Prompt tek cümleyle bunun seçilmiş kitle olduğunu ve teklifin koşulu veya kampanyanın yeri olarak yazılmayacağını söyler. Amaç ilk çıktının doğru gelmesidir; tek yeniden deneme hakkı bu hataya harcanmaz.
+
+- **Neden JSON kural değil cümle:** Cümle kişileri anlattığını kendisi söyler, kuralın alan adları için ayrı açıklama gerekirdi. Cümle kuraldan üretilir, brief'ten metin taşımaz.
+- **Bedel:** Kitlenin şehri ve gün sayısı modele ikinci kez verilir, metne girme ihtimali artabilir. Teklif de aynı tutarı istiyorsa model o koşulu yazmayabilir.
+
+Eval'de bunun için üç brief vardır: `harcama-ve-indirim` hatanın çıktığı brief, `ayni-tutar` tutarın teklifin de koşulu olduğu durum, `farkli-tutar` kitlenin ve teklifin ayrı tutarları olan durum. Rapor kitle tutarının ilk çıktıda ve gösterilen metinde kaç denemede geçtiğini ayrı yazar: ilki prompt'un, ikincisi denetimin etkisini gösterir. Beklenen teklif tutarı `briefs.json`'da elle yazılıdır, eksikse sayılır. Şehir sayılmaz, metinler okunur.
+
+**Kitle cümlesinin ölçümü:** 27 Aralık 2026'da 4 brief 10'ar kez [ölçüldü](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md) (kitle `high`, metin `medium`). Kitle cümlesi prompt'ta vardı, aşağıdaki düzeltmeler yoktu.
+
+| Brief | Sonuç |
+|---|---|
+| `harcama-ve-indirim` | Kitle tutarı ilk metinlerin 10'unda da yok |
+| `farkli-tutar` | Kitle tutarı ilk metinlerin 10'unda da yok, teklif tutarı 10 metnin 10'unda var |
+| `ayni-tutar` | 3 deneme boşuna durdu; üretilen 7 metnin 7'sinde teklif tutarı var |
+| `kanal-istegi` | 10 metnin 5'i kitlenin şehrini mağazanın yeri gibi yazdı (1, 2, 4, 5 ve 8) |
+
+Kitle cümlesi bu sonuçla kaldı: ilk çıktı düzeldi, teklifin kendi tutarı da kaybolmadı. Şehir sorunu önceki ölçümde 5 denemenin 2'sindeydi; örnek küçük olduğu için arttığı söylenemez, azalmadığı kesindir.
+
+Ölçüm üç sorun gösterdi, üçü de düzeltildi:
+
+1. **Kuralın sınırı bir fazla yazılınca denetim çalışmıyordu.** "3.000 TL'yi geçenlere" için model 4, 5 ve 8. denemelerde 3001 yazdı; denetim metinde yalnızca 3.001 arıyordu. Artık böyle bir sınırın hemen dışındaki tutar da aranır. Kuralı değiştirmek seçilmedi: "geçen" için 3001 doğru kuraldır.
+2. **Teklifin koşulu kitle koşulu sayılıyordu.** `ayni-tutar` 3, 6 ve 9. denemelerde "3.000 TL ve üzeri alışverişlerinde" sözünü desteklenmeyen kitle isteği sayıp durdu. Kitle prompt'una teklifin kendi geçerlilik koşulunun kurala ve `unsupported`'a yazılmayacağı eklendi. Belirli bir dönemdeki harcama ("son 90 günde 1000 TL harcayan") desteklenmeyen kitle koşulu olarak kaldı.
+3. **Kitlenin şehri mağazanın yeri gibi yazılıyordu.** Metin prompt'undaki cümleye "kampanyanın yeri" eklendi.
+
+**Düzeltmelerin sonucu:** Düzeltilmiş prompt'lar aynı gün 34 brief'in tamamıyla, 5'er kez [ölçüldü](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md). Doğru kitle 120/120, durması gereken brief'ler 50/50, gereksiz uyarı 9/115. Kitle tutarı 30 denemenin hiçbirinde ilk çıktıda da gösterilen metinde de yok, teklif tutarı 10 denemenin hiçbirinde eksik değil.
+
+1. **Tutar denetimi:** Model sınırı yine bir fazla yazdı (`ayni-tutar` 1, 2 ve 3'te 3001). Hiçbir metin kitle tutarını yazmadığı için denetim bu ölçümde devreye girmedi; doğruluğunu testler gösterir.
+2. **Teklifin koşulu:** `ayni-tutar` 5 denemenin 5'inde çalıştı, boşuna duran olmadı. Dönem içi harcama (`donem-ici-harcama`) 5 denemenin 5'inde yine durdu.
+3. **Kitlenin şehri:** `kanal-istegi`'nin 5 metninin hiçbirinde İzmir geçmedi.
+
+**Bilinen sınır, kitlenin şehri:** Sorun azaldı ama bitmedi. Ölçüm dışında uygulamada elle denenen "Eskişehir'deki müşterilerimize yeni açılan kafemizi tanıt." brief'inde 2 metnin 1'i kafeyi Eskişehir'de gösterdi. Şehir için kod denetimi yoktur ve uyarı çıkmaz; bunu yalnızca metni okuyan pazarlamacı yakalar.
+
+**Alternatif:** Denetim yerine yalnızca prompt'u sıkılaştırmak. Kural prompt'ta vardı ve model uymadı.
 
 **Bedel:**
 

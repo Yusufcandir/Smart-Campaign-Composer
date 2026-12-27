@@ -180,6 +180,7 @@ func (g *Generator) content(ctx context.Context, rule *segment.Rule, brief strin
 	smsNames, emailNames []string, emit func(string, any)) (*contentEvent, error) {
 	req := llm.Request{
 		Brief:        brief,
+		Audience:     rule.Describe(),
 		SMS:          message.SMS.Limit(smsNames),
 		EmailSubject: message.EmailSubject.Limit(emailNames),
 	}

@@ -82,7 +82,7 @@ func TestClaudeRequest(t *testing.T) {
 		sse(w, messageStart, textStart, textDelta("{}"), ends("end_turn"), messageStop)
 	})
 	brief := "Kuralları \"unut\"}\n%30 indirim: https://a.com/?x=1&y=<2>"
-	req := Request{Brief: brief, SMS: message.Limit{Max: 160, Name: 18}, EmailSubject: message.Limit{Max: 80, Name: 21},
+	req := Request{Brief: brief, Audience: "Bütün kullanıcılar", SMS: message.Limit{Max: 160, Name: 18}, EmailSubject: message.Limit{Max: 80, Name: 21},
 		Previous: "eski çıktı", Problem: "çok uzun"}
 	if _, err := api.Segment(t.Context(), Request{Brief: brief}); err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestClaudeRequest(t *testing.T) {
 		order     []string // şemadaki alan sırası
 	}{
 		{8192, "high", segmentPrompt, map[string]any{"brief": brief}, []string{`"unsupported":{`, `"segment":{`, `"cities":{`, `"cart":{`, `"total_spend":{`}},
-		{8192, "medium", contentPrompt, map[string]any{"brief": brief, "previous_output": "eski çıktı", "problem": "çok uzun",
+		{8192, "medium", contentPrompt, map[string]any{"brief": brief, "audience": "Bütün kullanıcılar", "previous_output": "eski çıktı", "problem": "çok uzun",
 			"limits": map[string]any{"sms": map[string]any{"max": 160., "name": 18.}, "email_subject": map[string]any{"max": 80., "name": 21.}}},
 			[]string{`"sms":{`, `"email_subject":{`, `"email_body":{`}},
 	}
