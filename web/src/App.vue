@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { getConfig, type Config } from './api'
 import BriefForm, { type Generated } from './BriefForm.vue'
 import CampaignPage from './CampaignPage.vue'
+import RecentCampaigns from './RecentCampaigns.vue'
 
 const config = ref<Config>()
 const failed = ref(false)
@@ -84,6 +85,9 @@ function show(result: Generated) {
       @back="mayLeave() && go('/')"
     />
     <!-- v-show: başka adresteyken de brief ve süren üretim korunur. -->
-    <BriefForm v-if="config" v-show="!campaignID" ref="form" :examples="config.examples" @generated="show" />
+    <BriefForm v-if="config" v-show="!campaignID" ref="form" :examples="config.examples" @generated="show">
+      <!-- v-if: brief sayfasına her dönüşte liste yeniden okunur. -->
+      <RecentCampaigns v-if="!campaignID" @open="go" />
+    </BriefForm>
   </main>
 </template>

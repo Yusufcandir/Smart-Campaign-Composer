@@ -190,6 +190,16 @@ func TestFromBriefToFinishedSending(t *testing.T) {
 	if sms.Sent != sms.Total-1 || sms.Skipped != 1 || email.Sent != email.Total-1 || email.Failed != 1 {
 		t.Errorf("sonuç %+v", finished)
 	}
+	listed := parse[struct {
+		Campaigns []struct {
+			ID       int64
+			Status   string
+			Problems int
+		}
+	}](t, call(t, "GET", api.URL+"/api/campaigns", nil)).Campaigns
+	if len(listed) != 1 || listed[0].ID != created.ID || listed[0].Status != "finished" || listed[0].Problems != 2 {
+		t.Errorf("kampanya listesi %+v", listed)
+	}
 
 	// Kabul edilen adresler gönderilmiş görünenlerin aynısıdır ve her birine tek mesaj gitmiştir.
 	rows, _ := pool.Query(t.Context(), `SELECT channel || ' ' || destination FROM messages WHERE status = 'sent'`)

@@ -80,7 +80,7 @@ Docker ve `make` dışında bir şey gerekmez; testler gerçek Claude'u çağır
 
 | Servis | Bugün yaptığı |
 |---|---|
-| `api` | Arayüz (`/` ve `/campaigns/{id}`), `GET /api/config`, `POST /api/generate`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
+| `api` | Arayüz (`/` ve `/campaigns/{id}`), `GET /api/config`, `POST /api/generate`, `GET /api/campaigns`, `GET /api/campaigns/{id}`, `POST /api/campaigns/{id}/versions`, `POST /api/campaigns/{id}/approve`, `GET /api/campaigns/{id}/status` (aşağıda) ve `GET /healthz`; veritabanına ulaşamazsa 503 döner. Dışarıya açık tek servis, yalnızca `127.0.0.1` |
 | `worker` | Onaylanan mesajları kuyruktan alıp provider'a gönderir ([Gönderim](#gönderim)). Birden fazla kopyası birlikte çalışabilir. Aynı health check, yalnızca Docker ağı içinde |
 | `provider` | Mock SMS/email provider, yalnızca Docker ağı içinde |
 | `setup` | Şemayı ve seed verisini kurup çıkar; `api` ve `worker` onu bekler |
@@ -91,6 +91,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 ### Sayfa
 
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
+- Hazır brief'lerin altında son 5 kampanya, brief'in başı ve durumuyla listelenir. Liste sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. Kampanya yoksa bölüm görünmez.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
 - Kampanya sayfasında mesajlar solda; kitle, kanallar ve onay sağdaki panelde durur. Dar ekranda onay düğmesi ekranın altına yapışır, metin düzenlenirken yapışmaz.
 - Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni iki kanal için birlikte seçilir. Uzunluklar ve SMS parça sayısı "Uzunluk ve isim ayrıntıları"na basınca açılır; aşılan sınır, uyarılar ve onay engelleri hep görünür. Onaylanmış kampanyada gönderim durumu, onay zamanı ve onaylanan metinler görünür.
@@ -268,6 +269,27 @@ curl http://localhost:8080/api/campaigns/1/status
 
 Yedi sayının toplamı her zaman `total`'e eşittir. Kampanya yoksa 404 `not_found`, onaylanmadıysa 409 `not_approved` döner. Kampanya sayfası gönderimi bu cevaptan gösterir.
 
+Son 5 kampanyayı yeniden eskiye görmek için:
+
+```sh
+curl http://localhost:8080/api/campaigns
+```
+
+```json
+{"campaigns": [
+  {"id": 2, "brief": "Bütün kullanıcılara yeni sezon ürünlerimizi duyur.", "created_at": "2026-12-27T18:53:10.123456Z", "status": "sending", "problems": 0},
+  {"id": 1, "brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır.", "created_at": "2026-12-27T18:40:02.654321Z", "status": "finished", "problems": 7}]}
+```
+
+| `status` | Anlamı | Sayfada |
+|---|---|---|
+| `draft` | Onaylanmadı | Onay bekliyor |
+| `queued` | Onaylandı, hiçbir mesajı alınmadı | Sırada |
+| `sending` | En az bir mesaj alındı, bitmedi | Gönderiliyor |
+| `finished` | Gönderilecek mesaj kalmadı | Gönderildi veya "Bitti, 7 mesaj sorunlu" |
+
+`problems` `failed`, `uncertain` ve `skipped` mesajların toplamıdır.
+
 **Hız:** Mock provider'ın varsayılan oranlarıyla kanal başına saniyede ortalama 55 mesaj ölçüldü. 429 kapatılınca (`PROVIDER_THROTTLE_RATE=0`) 83 oldu. Sebebi, her 429'un bütün kanalı 1-3 saniye durdurması: isteklerin binde 5'i 429 aldığı için kanal zamanın yaklaşık yarısında bekler.
 
 #### Üç worker ile deneme
@@ -357,5 +379,5 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Başka sitelerden gelen istekler engellenir, ama DNS rebinding saldırısı (kötü niyetli bir alan adının bu bilgisayarı göstermesi) engellenmez.
 - Email gövdesi en fazla 10.000 karakter olabilir.
 - Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
-- Kampanyalar listelenemez; kampanyayı açmak için kimliği bilinmelidir.
+- Yalnızca son 5 kampanya listelenir; daha eskisini açmak için numarası bilinmelidir.
 - Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

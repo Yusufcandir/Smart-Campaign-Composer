@@ -35,6 +35,7 @@ async function open(first = normal) {
   const send = vi.fn<(body: unknown, signal: AbortSignal) => Promise<Response>>()
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
+    if (url === '/api/campaigns') return new Response('{"campaigns":[]}') // liste recent.test.ts içinde
     if (url === '/api/campaigns/1/versions') return save(JSON.parse(init.body as string))
     if (url === '/api/campaigns/1/approve' && init.method === 'POST') return send(JSON.parse(init.body as string), init.signal!)
     if (url === '/api/campaigns/1/status') return never() // gönderim ekranı sending.test.ts içinde

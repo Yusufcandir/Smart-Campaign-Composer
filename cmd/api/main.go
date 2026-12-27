@@ -1,5 +1,5 @@
 // Command api HTTP API'sidir: brief'ten kitle ve içerik üretip kampanya olarak kaydeder,
-// önizlemesini ve gönderim durumunu gösterir, sağlık durumunu bildirir. Arayüzün dosyalarını da o verir.
+// önizlemesini, gönderim durumunu ve son kampanyaları gösterir, sağlık durumunu bildirir. Arayüzün dosyalarını da o verir.
 package main
 
 import (
@@ -65,7 +65,7 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, page *page, client llm.Clie
 		},
 	}
 	return routes(page, service.Health(pool.Ping), config(client, model), generate.Handler(ctx, generator),
-		campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Status(pool))
+		campaign.List(pool), campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Status(pool))
 }
 
 // newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
@@ -100,12 +100,13 @@ func config(client llm.Client, model string) http.HandlerFunc {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(page *page, health, config, generate, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
+func routes(page *page, health, config, generate, listCampaigns, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	page.register(mux)
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /api/config", config)
 	mux.HandleFunc("POST /api/generate", generate)
+	mux.HandleFunc("GET /api/campaigns", listCampaigns)
 	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/versions", editCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/approve", approveCampaign)

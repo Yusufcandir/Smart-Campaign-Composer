@@ -21,6 +21,7 @@ async function open() {
   let stream!: ReadableStreamDefaultController
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
+    if (url === '/api/campaigns') return new Response('{"campaigns":[]}') // liste recent.test.ts içinde
     if (url.startsWith('/api/campaigns/')) return new Promise(() => {}) // önizleme campaign.test.ts'te sınanır
     requests.push(init.body as string)
     return new Response(new ReadableStream({ start: (controller) => { stream = controller } }))

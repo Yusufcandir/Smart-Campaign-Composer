@@ -38,6 +38,7 @@ async function open(first = normal) {
   const write = vi.fn<(body: string, signal: AbortSignal) => Promise<Response>>()
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
+    if (url === '/api/campaigns') return new Response('{"campaigns":[]}') // liste recent.test.ts içinde
     if (url.endsWith('/status')) return new Promise<Response>(() => {}) // gönderim ekranı sending.test.ts içinde
     if (init.method !== 'POST') return read()
     expect(url).toBe('/api/campaigns/1/versions')

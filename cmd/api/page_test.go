@@ -28,7 +28,7 @@ func site(t *testing.T, dir fs.FS) http.Handler {
 		t.Fatal(err)
 	}
 	none := func(http.ResponseWriter, *http.Request) {}
-	return routes(p, none, none, none, none, none, none, none)
+	return routes(p, none, none, none, none, none, none, none, none)
 }
 
 func visit(h http.Handler, method, path string, header ...string) *httptest.ResponseRecorder {
@@ -65,7 +65,7 @@ func TestPageAddresses(t *testing.T) {
 		{"GET", "/api", 404, "text/plain"},
 		{"GET", "/api/", 404, "text/plain"},
 		{"GET", "/api/yok", 404, "text/plain"},
-		{"GET", "/api/campaigns", 404, "text/plain"},
+		{"GET", "/api/campaigns/", 404, "text/plain"},
 		{"POST", "/", 405, "text/plain"},
 	}
 	for _, tt := range tests {

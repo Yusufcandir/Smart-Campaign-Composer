@@ -20,6 +20,7 @@ async function open(path: string, answer: Answer) {
   const campaigns = vi.fn(answer)
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
+    if (url === '/api/campaigns') return new Response('{"campaigns":[]}') // liste recent.test.ts içinde
     if (url === '/api/generate') return new Response(realStream)
     if (url.endsWith('/status')) return new Promise(() => {}) // gönderim ekranı sending.test.ts içinde
     return campaigns(url, init)

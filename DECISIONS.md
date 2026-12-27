@@ -775,7 +775,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, gönderim ekranı, tip kontrolü ve testlerdir.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, gönderim ekranı, son kampanyalar, tip kontrolü ve testlerdir.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -989,13 +989,17 @@ Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam ed
 
 **Bedel:** Ek bir ekran durumu. İki metin birleştirilmez.
 
-### Kampanya listesi yok
+### Son kampanyalar
 
-**Neden:** Case istemiyor; kampanya kendi adresiyle yeniden açılır.
+Brief sayfası son 5 kampanyayı numarası, brief'inin başı ve durumuyla listeler (`GET /api/campaigns`, durumlar karar 18'de).
 
-**Alternatif:** Son kampanyaların kısa listesi. Yeni bir endpoint ve ekran isterdi; gönderim durumuyla birlikte yeniden değerlendirilecek.
+**Neden:** Adresi kaybeden kampanyayı bulabilsin. **Alternatif:** Sayfalama ve arama olan bir kampanya sayfası; case istemiyor. **Bedel:** Daha eski kampanya yalnızca adresiyle açılır.
 
-**Bedel:** Adresi kaybeden kampanyayı bulamaz.
+- **Okuma:** Sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. **Bedel:** Açık kalan sayfada durum eskir; güncel durum kampanyanın kendi sayfasındadır.
+- **Yeri:** En alttadır, geç gelince hiçbir öğeyi kaydırmaz. Üretim sürerken hazır brief'ler gibi gizlenir.
+- **Hata:** Liste 5 saniyede gelmezse veya okunamazsa yerinde kısa bir hata yazar, brief formu çalışır.
+- **Brief** en fazla 200 karakterdir, satıra sığmayan kısmı görünmez. Tamamı konsaydı ekran okuyucu her satırda 2.000 karaktere kadar okurdu.
+- **Onaylanamayan taslak** da "Onay bekliyor" görünür. Ayırmak için her taslağın kitlesini yeniden hesaplamak gerekirdi; engel kampanya sayfasında yazar.
 
 ### Gerçek tarayıcı testi yok
 
@@ -1047,9 +1051,15 @@ Onaydan sonra panelde onay kutusunun yerini alır; bitmiş kampanyanın linki a�
 
 **"Bekleyen" sayısı yoldaki mesajı da içerir.** Ayrı satır her saniye 0 ile birkaç mesaj arasında gidip gelirdi.
 
-**Kanalın altındaki satır** yalnızca bir süre bekleniyorsa yazar: kanal duruyorsa ne zaman devam edeceği, yalnızca tekrar bekleyen mesaj kaldıysa ne zaman deneneceği. Kanal dururken tekrar süresi yazmaz, çünkü o mesaj da kanalın açılmasını bekler. Bu kampanyada işi biten kanalın duraklaması yazmaz. Satırın yeri boşken de ayrılır, sayılar yer değiştirmez. **Bedel:** Çoğu zaman orada boşluk görünür. İzni geri çekilen satırı yalnızca varsa çıkar ve çıktığında altındakileri bir satır iter.
+**Kanalın altındaki satır** yalnızca bir süre bekleniyorsa yazar: kanal duruyorsa ne zaman devam edeceği, yalnızca tekrar bekleyen mesaj kaldıysa ne zaman deneneceği. Kanal dururken tekrar süresi yazmaz, çünkü o mesaj da kanalın açılmasını bekler. Bu kampanyada işi biten kanalın duraklaması yazmaz. 60 saniye ve üstü en yakın dakikaya yuvarlanıp "yaklaşık 6 dk sonra" diye yazar. Satırın yeri boşken de ayrılır, sayılar yer değiştirmez. **Bedel:** Çoğu zaman orada boşluk görünür. İzni geri çekilen satırı yalnızca varsa çıkar ve çıktığında altındakileri bir satır iter.
 
 **Dar ekranda** panel mesajların üstüne çıkar, onaydan sonra bakılan şey odur. **Bedel:** Ekran okuyucu paneli yine mesajlardan sonra okur; onaydan sonra odak zaten paneldedir.
+
+### Listedeki durum
+
+`GET /api/campaigns` her kampanyaya `draft`, `queued`, `sending` veya `finished` der. `queued` ekrandaki "Sırada" ile aynı kuraldır: kampanyanın bütün mesajları `waiting`'dir. Kural SQL'de ve sayfada ayrı yazılıdır; bir test iki sonucu aynı mesajlar için karşılaştırır.
+
+**Alternatif:** Durumu `campaigns` tablosunda tutmak. Worker'ın her değişikliği oraya da yazması gerekirdi ve iki kayıt birbirinden ayrılabilirdi.
 
 ### Yenileme: SSE değil, saniyede bir istek
 
@@ -1071,6 +1081,8 @@ Sorgu `messages_once_per_user_and_channel` indeksiyle kampanyanın mesajlarını
 | 4.600 mesajlık kampanya | 4,7 ms | 2,4 ms |
 | 200.000 mesajlık kampanya | 119 ms | 80 ms |
 | 100 mesajı alıp geri koymak | 8 ms | 34 ms |
+
+Kampanya listesi de aynı indeksi kullanır. **Ölçüldü** (aynı gün ve sürüm, 1,2 milyon mesaj, veri bellekte): son 5 kampanyanın her birinde 4.600 mesaj varken 13 ms, birinde 200.000 mesaj varken 65 ms.
 
 **Neden:** Seed verisinin boyutunda indeks yaklaşık 2 ms kazandırır, her mesajın durum değişikliğini ise pahalılaştırır. Yazma ölçümü aynı satırları tekrar tekrar değiştirdi, gerçek fark daha küçük olabilir.
 

@@ -16,7 +16,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `cmd/api/flow_test.go`: brief'ten gönderimin bitişine kadar uçtan uca test
 - `cmd/api/page.go`: derlenmiş arayüzü verir; adresler, saklama süreleri ve Content-Security-Policy
 - `cmd/setup`: şemayı ve seed'i kurup çıkar
-- `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri ve olay akışının okunması, `src/BriefForm.vue` brief ve üretim, `src/CampaignPage.vue` kampanyanın önizlemesi, kayıt, kanal kutuları ve onay, `src/SendingPanel.vue` onaydan sonra gönderim durumu ve yenilenmesi, `src/EditForm.vue` metin alanları ve sayaç, `src/ConflictView.vue` çakışma ekranı, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
+- `web`: Vue ve TypeScript arayüzü. `src/api.ts` API istekleri ve olay akışının okunması, `src/BriefForm.vue` brief ve üretim, `src/CampaignPage.vue` kampanyanın önizlemesi, kayıt, kanal kutuları ve onay, `src/SendingPanel.vue` onaydan sonra gönderim durumu ve yenilenmesi, `src/RecentCampaigns.vue` brief sayfasındaki son kampanyalar, `src/EditForm.vue` metin alanları ve sayaç, `src/ConflictView.vue` çakışma ekranı, `src/style.css` bütün renk, yazı boyutu ve boşluk değişkenleri
 - `web/src/testdata`: gerçek API cevapları. Go testleri güncel olduklarını denetler, sayfanın testleri onları okur
 - `internal/db`: migration'lar ve onları uygulayan kod
 - `internal/seed`: sahte kullanıcılar; sınır durumları `edgeCases` listesinde
@@ -24,7 +24,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/message`: şablon doğrulama, isim yerleştirme, SMS ve email sınırları, metindeki oran ve bağlantıları bulma
 - `internal/llm`: LLM arayüzü, Claude istemcisi ve mock; arayüz tek deneme yapar. System prompt'lar ve JSON şemaları `prompts/` altında
 - `internal/generate`: iki çağrı, yeniden deneme, içerik denetimi, sonucun kaydettirilmesi ve `POST /api/generate` olay akışı
-- `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay, mesajların kuyruğa yazılması ve gönderim durumu; `/api/campaigns/{id}` altındaki endpoint'ler
+- `internal/campaign`: üretilen kampanyanın kaydı, gidecek mesajların özeti, önizleme, düzenleme, onay, mesajların kuyruğa yazılması, gönderim durumu ve son kampanyaların listesi; `/api/campaigns` altındaki endpoint'ler
 - `internal/worker`: mesajı hız slotuyla birlikte alma, provider'a tek HTTP isteğiyle gönderme, sonucu yazma, 429'da kanalı durdurma, lease ve süre temizliği; `Run` bunları kapanma sinyaline kadar döngüde çalıştırır
 - `internal/provider`: mock provider; testler davranışı `New`'e verilen fonksiyonla sırayla seçer
 - `internal/dbtest`: her teste ayrı veritabanı verir

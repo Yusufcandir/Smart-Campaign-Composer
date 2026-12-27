@@ -105,6 +105,21 @@ export async function getCampaign(id: string): Promise<{ campaign: Campaign } | 
   }
 }
 
+export interface ListedCampaign {
+  id: number
+  brief: string
+  status: 'draft' | 'queued' | 'sending' | 'finished'
+  problems: number // başarısız, belirsiz ve izni geri çekilen mesaj
+}
+
+// getCampaigns son kampanyaları yeniden eskiye, okunamazsa undefined döner.
+export async function getCampaigns(): Promise<ListedCampaign[] | undefined> {
+  try {
+    const response = await fetch('/api/campaigns', { signal: AbortSignal.timeout(5000) })
+    if (response.ok) return (await response.json()).campaigns
+  } catch {}
+}
+
 // ChannelStatus kampanyanın bir kanaldaki mesajlarıdır; yedi sayının toplamı total'dir.
 export interface ChannelStatus {
   channel: 'sms' | 'email'

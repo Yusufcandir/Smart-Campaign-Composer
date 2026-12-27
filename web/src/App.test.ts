@@ -6,8 +6,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const mock = { model: 'mock', examples: [{ brief: 'Bütün kullanıcılara duyur.', unsupported: false }] }
 
 async function open(answer: () => Promise<Response>) {
-  const fetch = vi.fn(answer)
-  vi.stubGlobal('fetch', fetch)
+  const fetch = vi.fn<(...request: Parameters<typeof globalThis.fetch>) => Promise<Response>>(answer)
+  vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) =>
+    String(request[0]) === '/api/campaigns' ? json({ campaigns: [] }) : fetch(...request)) // liste recent.test.ts içinde
   const page = mount(App)
   await flushPromises()
   return { page, fetch }

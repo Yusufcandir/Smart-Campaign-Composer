@@ -144,5 +144,6 @@ const count = (n: number) => n.toLocaleString('tr-TR')
         <li v-for="e in unsupported" :key="e.brief"><button type="button" :aria-disabled="busy" @click="pick(e.brief)">{{ e.brief }}</button></li>
       </ul>
     </section>
+    <div v-show="!busy"><slot /></div>
   </div>
 </template>

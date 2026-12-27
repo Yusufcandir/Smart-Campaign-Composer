@@ -598,7 +598,8 @@ textarea:read-only,
   border-top: 1px solid var(--color-border);
 }
 
-.examples button {
+.examples button,
+.examples a {
   display: block;
   width: 100%;
   padding: 0.75rem var(--space-m);
@@ -609,9 +610,29 @@ textarea:read-only,
   text-align: left;
 }
 
-.examples button:hover {
+.examples button:hover,
+.examples a:hover {
   background: var(--color-action-soft);
   color: var(--color-action-hover);
+}
+
+.recent a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-xs) var(--space-m);
+  text-decoration: none;
+}
+
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dar ekranda brief alt satıra iner. */
+.recent .cut {
+  grid-area: 2 / 1 / auto / -1;
 }
 
 /* Yeniden denemenin sebebi iki satır tutabilir. */
@@ -704,6 +725,14 @@ textarea:read-only,
 }
 
 @media (min-width: 48rem) {
+  .recent a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .recent .cut {
+    grid-area: auto;
+  }
+
   .sides {
     grid-template-columns: 1fr 1fr;
   }
