@@ -97,6 +97,18 @@ make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
 - **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, SMS sınırı ve ikinci denemeler.
 - **Ölçülmeyen:** Hitap, üslup ve anlam. Metinler rapora yazılır, onları insan okur.
 
+27 Aralık 2026'da `claude-haiku-5-5` ile 31 brief'in tamamı üç kez ölçüldü. Her ölçümde her brief 5 kez denendi. Kitle prompt'u üçünde de aynıdır; metin prompt'u ikinci ölçümden sonra değişti:
+
+| Metin prompt'u | Kitle effort'u | Doğru sonuç | Gereksiz uyarı | Maliyet | Rapor |
+|---|---|---|---|---|---|
+| Şimdiki (`ce9ebca00915`) | `high` | 155/155 | 9/100 | 0,17 $ | [21:19](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
+| Önceki (`610e3862f48f`) | `high` | 155/155 | 10/100 | 0,15 $ | [20:14](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) |
+| Önceki (`610e3862f48f`) | `medium` | 152/155 | 26/97 | 0,14 $ | [20:29](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
+
+- **Uygulama ilk satırdaki ayarla çalışır.** Parantezdeki değer raporda yazan prompt özetidir (hash).
+- **Doğru sonuç metni ölçmez:** çalışması gereken brief'te doğru kitlenin seçildiğini, durması gerekende doğru türle durulduğunu sayar. Metin prompt'unun etkisi ve kalan kusurlar [DECISIONS.md](DECISIONS.md#hitap-ve-kitle-bilgisi) içindedir.
+- **`medium`'daki üç hata** case'in brief'inde çıktı: "gönder" gönderim zamanı sayıldı. Kitle çağrısı bu yüzden `high` kullanır.
+
 ### Seed verisi
 
 İlk açılışta 3.000 sahte kullanıcı ve alışveriş geçmişleri yüklenir. Emailler `@example.com`, telefonlar geçersiz `+90 000` alan kodunu kullanır. Tekrar açmak veriyi çoğaltmaz.

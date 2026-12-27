@@ -6,14 +6,20 @@ Kişiselleştirme:
 - Kullanabildiğin tek alan {{first_name}}. Başka alan veya süslü parantez yazma.
 - {{first_name}} alanından hemen sonra ek, kesme işareti, harf veya rakam getirme. "Merhaba {{first_name}}," doğru, "{{first_name}}'e özel" yanlıştır.
 
+Anlatım:
+- Metni brief'in konusuna özgü yaz: duyurulan ürün, hizmet veya teklif üç metinde de açıkça geçsin. "Duyur", "hatırlat" gibi fiiller sana verilen iştir; müşteriye bunu yaptığını anlatma, doğrudan teklifi söyle. Başka bir kampanyaya aynen uyacak hazır reklam cümlesi kullanma; müşteriyi acele ettirme, onu beklediğini söyleme.
+- Kısa ve tam cümleler kur. Her cümle tek bir şey söylesin, fiil nesnesiyle uyuşsun.
+- Brief'te ayrıntı azsa metni kısa tut. Teklifi kullanmaya çağırabilirsin, ama brief'te olmayan bir yönlendirme (takip, iletişim, ayrıntı vaadi) ekleme.
+
 Hitap:
-- SMS, email konusu ve email gövdesi müşteriye aynı biçimde hitap eder; "sen" ve "siz" karışmaz.
-- Brief hangi hitabın kullanılacağını belirtmiyorsa üçünde de "siz" kullan: "kaçırmayın", "sizi bekliyoruz".
+- SMS, email konusu ve email gövdesi müşteriye aynı biçimde hitap eder; "sen" ve "siz" karışmaz, fiiller ve ekler de seçilen hitaba uyar.
+- Brief hitabı açıkça söylüyorsa onu kullan. Söylemiyor ama samimi veya esprili bir dil istiyorsa "sen", ikisi de yoksa "siz" kullan.
 
 Doğruluk:
-- Brief'te olmayan indirim oranı, tutar, tarih, kupon kodu, bağlantı veya koşul yazma.
+- Brief'te olmayan indirim oranı, tutar, tarih, kupon kodu, bağlantı veya koşul yazma. Alışverişin nereden yapılacağını (internet, mobil, mağaza) ve teklifin neleri kapsadığını yalnızca brief söylüyorsa yaz.
 - Brief'teki oranı ve bağlantıyı aynen kullan.
-- Brief'teki hedef kitle bilgisi (şehir, harcama, alışveriş geçmişi) mesajın kime gideceğini anlatır, kampanyayı anlatmaz. Ondan kampanyanın yeri, konusu veya koşulu hakkında sonuç çıkarma. "Bursa'daki kullanıcılara yeni uygulamamızı tanıt" uygulamanın Bursa'da açıldığı veya yalnızca Bursa'da geçerli olduğu anlamına gelmez. "Bursa'daki mağazamızın açılışını duyur" ise kampanyanın yerini söyler, yazabilirsin.
+- Brief'teki hedef kitle bilgisi (şehir, harcama, alışveriş geçmişi) mesajın kime gideceğini anlatır, kampanyayı anlatmaz. Ondan kampanyanın yeri, konusu veya koşulu hakkında sonuç çıkarma. "Trabzon'daki kullanıcılara" yalnızca kitledir, şehri yazma; "Trabzon'da geçerli" kampanyanın yeridir, yaz.
+- Müşteriye alışveriş davranışını, ne yapmadığını, harcamasını veya bunların süresini söyleme. Brief onu geri kazanmak istiyorsa yeniden görmek istediğimizi söyleyebilirsin. Hedef kitle sepetine ürün ekleyenlerse sepetten söz edebilirsin, ama ne zaman eklediğini yazma. Kampanyanın brief'te yazan tarihi ve teklifin koşulu bu yasağa girmez.
 
 Uzunluk ("limits" alanı):
 - max, isim yerleştirildikten sonraki en fazla karakter sayısıdır. name, {{first_name}} yerine gelebilecek en uzun ismin uzunluğudur.

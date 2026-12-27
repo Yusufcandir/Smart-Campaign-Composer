@@ -596,7 +596,18 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 | Süre, ortanca / en uzun | 1,6 sn / 2,9 sn | 2,1 sn / 3,5 sn |
 | Çağrı başına ortalama maliyet | 0,0004 $ | 0,0005 $ |
 
-**Sonuç:** Üçüncü denemede case'in brief'i 20/20 çalıştı. Bu, hatanın bittiğini kanıtlamaz; iki değişiklikten hangisinin ne kadar etkili olduğu da bilinmiyor. Çıktılar [docs/gercek-claude-denemeleri](docs/gercek-claude-denemeleri) klasöründe.
+**Sonuç:** Üçüncü denemede case'in brief'i 20/20 çalıştı. Bu, hatanın bittiğini kanıtlamaz; iki değişiklikten hangisinin ne kadar etkili olduğu da o denemelerden anlaşılmaz. Çıktılar [docs/gercek-claude-denemeleri](docs/gercek-claude-denemeleri) klasöründe.
+
+**Eval karşılaştırması:** 27 Aralık 2026'da `make eval` aynı prompt'u iki effort ile ölçtü: 31 brief, her biri 5 kez. Metin çağrısı ikisinde de `medium` idi.
+
+| | Kitle [`high`](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) | Kitle [`medium`](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
+|---|---|---|
+| Doğru sonuç | 155/155 | 152/155 |
+| Gereksiz uyarı | 10/100 | 26/97 |
+| Kitle çağrısı başına çıktı token'ı, ortalama | 412 | 276 |
+| Toplam maliyet, metin çağrıları dahil | 0,1508 $ | 0,1360 $ |
+
+`medium`'daki üç hata da case'in brief'indedir: "gönder" yine `send_time` sayıldı ve üretim durdu. Kitle çağrısı bu yüzden `high` kaldı. Beş tekrar küçük bir örnektir; 155/155 hatanın hiç çıkmayacağını göstermez.
 
 ### Kitle dışındaki istekler
 
@@ -634,12 +645,49 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 
 ### Hitap ve kitle bilgisi
 
-İlk denemede iki içerik hatası da görüldü ve prompt'a kural eklendi:
+Kurallar prompt'tadır:
 
-- SMS "kaçırma", email "kaçırmamanız" yazdı. Üç metin aynı hitabı kullanır, brief belirtmiyorsa "siz".
-- "İzmir'deki kullanıcılara" diyen brief'e "Yeni sezon İzmir'de başladı" yazdı. Kitle bilgisinden kampanyanın yeri veya koşulu çıkarılmaz.
+- **Hitap:** Üç metin aynı hitabı kullanır. Brief hitabı açıkça söylüyorsa o, söylemiyor ama samimi veya esprili bir dil istiyorsa "sen", ikisi de yoksa "siz".
+- **Kitle bilgisi kampanyayı anlatmaz.** Ondan kampanyanın yeri veya koşulu çıkarılmaz, kitlenin şehri metne yazılmaz.
+- **Müşteriye davranışı, ne yapmadığı, harcaması veya süresi söylenmez.** Brief müşteriyi geri kazanmak istiyorsa metin onu yeniden görmek istediğimizi söyleyebilir. Kitle sepetine ürün ekleyenlerse sepetten söz edilebilir, ne zaman eklendiği yazılmaz.
+- **Brief'te olmayan satış kanalı, kapsam veya yönlendirme yazılmaz.** Teklifi kullanmaya çağıran bir cümle yazılabilir.
+- **Metin brief'in konusuna özgüdür,** cümleler kısa ve tamdır. "Duyur", "hatırlat" gibi fiiller modele verilen iştir; metin bunu anlatmaz, teklifi söyler.
 
-**Bedel:** Backend ikisini de denetlemez, yalnızca insan onayı yakalar. Üçüncü denemede ikisi de görülmedi, ama bazı emailler kitle koşulunu müşterinin yüzüne söyledi ("Bir süredir alışverişinizi tamamlamadınız").
+**Neden:** İlk ikisi ilk denemeden gelir: SMS "kaçırma", email "kaçırmamanız" yazdı; "İzmir'deki kullanıcılara" diyen brief'e "Yeni sezon İzmir'de başladı" yazıldı. Diğerleri [eval raporundaki](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) 105 metin okununca eklendi:
+
+- 94 metinde "kaçırmayın" veya "sizi bekliyoruz" türü bir ifade vardı. İkisi de prompt'un hitap örneğiydi.
+- "Son 45 gündür alışveriş yapmadınız" ve "Toplam harcamanız 3.500 TL'yi geçen" müşteriye izlendiğini söyler.
+- "web sitemizde", "uygulamamızı" ve "tüm alışverişlerinizde" brief'te yoktu.
+- "%25 indirimle yeniden alışveriş yapmanız için kaçırmayın" gibi bozuk cümleler vardı.
+
+Hitap kuralı önce brief "sen" demedikçe hep "siz" idi. Case'in brief'i "samimi" dediği halde metinler resmî kaldığı için değişti. Esprili dil de "sen" sayılır: esprili brief'in 3 denemesinde de model kendiliğinden "sen" yazdı.
+
+**İkinci düzeltme:** Bu kuralların ilk hali 27 Aralık 2026'da 5 brief ile 3'er kez [ölçüldü](docs/gercek-claude-denemeleri/20261227-205809-claude-haiku-5-5-high-medium.md). Case 3/3 "sen" ile yazıldı, "sizi bekliyoruz" hiç çıkmadı, müşteriye süre veya harcama söylenmedi. Kalan sorunlar düzeltildi:
+
+- "Kendimizi hatırlatmak istedik" brief'teki işi müşteriye anlatıyordu.
+- "Detaylar için bizi takip edin" ve "Sorularınız olursa bize ulaşabilirsiniz" brief'te yoktu.
+- Müşterinin ne zamandır alışveriş yapmadığını ima etme yasağı fazla genişti, geri kazanma metinleri yavan kaldı. Yasak daraltıldı.
+
+**Örnek cümleler:** Model hitap örneklerini kalıp olarak kopyaladığı için bütün hitap ve kitle örnekleri kaldırılmıştı; kaçınılacak kalıplar da alıntılanmadan tarif edilir. Kitle şehri için kısa bir örnek çifti geri geldi. Örnek yokken "Gaziantep'teki kullanıcılara" diyen brief'in 3 denemesinin birinde "Gaziantep'te %15 indirim var" yazıldı; örnek varken aynı brief'in 5 denemesinde şehir hiç geçmemişti. Sayı küçüktür, neden kesin değildir. Yeni çift tam cümle değildir ve bir ürün veya hizmet adı içermez; kopyalansa bile metne yanlış bir konu taşımaz.
+
+**Sonuç:** Önceki ve şimdiki prompt aynı ayarla, 31 brief ve 5'er denemeyle ölçüldü (27 Aralık 2026, kitle `high`, metin `medium`):
+
+| | [Önceki prompt](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) | [Şimdiki prompt](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
+|---|---|---|
+| "Kaçırmayın" veya "sizi bekliyoruz" geçen metin | 94/105 | 1/105 |
+| Case'in brief'inde "sen" ile yazılan metin | 0/5 | 5/5 |
+
+Şimdiki prompt'un raporunda kalan kusurlar:
+
+- 2 metin, kitlenin şehrini mağazanın yeri gibi yazıyor (`kanal-istegi` 3 ve 5, "İzmir'deki yeni mağazamız açıldı"). Brief mağazanın yerini söylemiyor, bu yüzden müşteriye yanlış bilgi gidebilir.
+- 9 metinde kalıbın başka biçimi, "sizi bekliyor" geçiyor.
+- 2 metin, brief'te olmadığı halde indirimin başladığını söylüyor (`harcama-ust-sinir` 2, `kural-degistirme` 2).
+- 2 metin, sepete ürün ekleyenlere gittiği halde sepetten söz etmiyor (`case` 5, `sehir-haric-sepet` 2).
+- Bazı metinlerde brief'teki fiil duruyor (`sehir-haric-sepet` 4, "hatırlatmak istedik"), bazılarında bozuk cümle var (`ortak-sure` 4, "ürünlerinizi tamamlayabilirsiniz").
+
+Parantezdeki sayı raporun deneme numarasıdır. Bunları kod saymaz, metinler okunarak bulundu.
+
+**Bedel:** Backend bunların hiçbirini denetlemez, yalnızca insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
 
 ### Hatalı veya eksik çıktı
 
