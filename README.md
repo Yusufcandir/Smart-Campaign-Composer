@@ -150,7 +150,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 ### Sayfa
 
 - `/` brief formudur. Mock LLM çalışıyorsa hazır brief'ler listelenir; bilerek hata veren örnek ayrı durur.
-- Hazır brief'lerin altında son 5 kampanya, brief'in başı ve durumuyla listelenir. Liste sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. Kampanya yoksa bölüm görünmez.
+- Hazır brief'lerin altında kampanyalar yeniden eskiye, brief'in başı ve durumuyla kendi içinde kayan bir kutuda listelenir. İlk 20'si gelir, kutunun sonundaki "Daha eskileri göster" 20'şer ekler. Liste sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. Kampanya yoksa bölüm görünmez.
 - Üretim bitince adres `/campaigns/{id}` olur ve önizleme görünür. Tarayıcının geri düğmesi brief'e döner. Sayfa yenilenince ve link başka sekmede açılınca aynı önizleme görünür.
 - Kampanya sayfasında mesajlar solda; kitle, kanallar ve onay sağdaki panelde durur. Dar ekranda onay düğmesi ekranın altına yapışır, metin düzenlenirken yapışmaz.
 - Önizlemede ismi olan ilk alıcının metni, en uzun metin ve varsa ismi olmayanların metni iki kanal için birlikte seçilir. Uzunluklar ve SMS parça sayısı "Uzunluk ve isim ayrıntıları"na basınca açılır; aşılan sınır, uyarılar ve onay engelleri hep görünür. Onaylanmış kampanyada gönderim durumu, onay zamanı ve onaylanan metinler görünür.
@@ -349,7 +349,7 @@ curl http://localhost:8080/api/campaigns/1/status
 
 Yedi sayının toplamı her zaman `total`'e eşittir. Kampanya yoksa 404 `not_found`, onaylanmadıysa 409 `not_approved` döner. Kampanya sayfası gönderimi bu cevaptan gösterir.
 
-Son 5 kampanyayı yeniden eskiye görmek için:
+En yeni 20 kampanyayı yeniden eskiye görmek için:
 
 ```sh
 curl http://localhost:8080/api/campaigns
@@ -358,8 +358,17 @@ curl http://localhost:8080/api/campaigns
 ```json
 {"campaigns": [
   {"id": 2, "brief": "Bütün kullanıcılara yeni sezon ürünlerimizi duyur.", "created_at": "2026-12-27T18:53:10.123456Z", "status": "sending", "problems": 0},
-  {"id": 1, "brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır.", "created_at": "2026-12-27T18:40:02.654321Z", "status": "finished", "problems": 7}]}
+  {"id": 1, "brief": "Son 60 günde alışveriş yapmayan kullanıcıları %20 indirimle geri çağır.", "created_at": "2026-12-27T18:40:02.654321Z", "status": "finished", "problems": 7}],
+ "more": false}
 ```
+
+`more` `true` ise daha eskisi vardır. Sonraki 20'yi almak için `before`'a gelen son kampanyanın numarası yazılır:
+
+```sh
+curl "http://localhost:8080/api/campaigns?before=28"
+```
+
+`before` 1 veya daha büyük bir tam sayı değilse 400 `bad_request` döner.
 
 | `status` | Anlamı | Sayfada |
 |---|---|---|
@@ -513,7 +522,6 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Başka sitelerden gelen istekler engellenir, ama DNS rebinding saldırısı (kötü niyetli bir alan adının bu bilgisayarı göstermesi) engellenmez.
 - Email gövdesi en fazla 10.000 karakter olabilir.
 - Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
-- Yalnızca son 5 kampanya listelenir; daha eskisini açmak için numarası bilinmelidir.
 - **Uygulama tek şirket içindir ve giriş ekranı yoktur.** Adresi açabilen herkes bütün kampanyaları görür ve onaylayabilir. Bu yüzden `docker-compose.yml` adresi yalnızca bu bilgisayara açar (`127.0.0.1`).
 - Silinen kampanya geri getirilemez. Onaylanmış kampanya silinemez.
 - Onaylanmış kampanyanın iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

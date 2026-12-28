@@ -923,7 +923,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, silme, gönderim ekranı, son kampanyalar, tip kontrolü ve testlerdir.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, silme, gönderim ekranı, kampanya listesi, tip kontrolü ve testlerdir.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -1155,15 +1155,20 @@ Pazarlamacının metni ve son versiyon yan yana gösterilir; hangisiyle devam ed
 
 **Bedel:** Ek bir ekran durumu. İki metin birleştirilmez.
 
-### Son kampanyalar
+### Kampanya listesi
 
-Brief sayfası son 5 kampanyayı numarası, brief'inin başı ve durumuyla listeler (`GET /api/campaigns`, durumlar karar 18'de).
+Brief sayfası kampanyaları yeniden eskiye numarası, brief'inin başı ve durumuyla listeler (`GET /api/campaigns`, durumlar karar 18'de). En yeni 20'si gelir, daha eskileri düğmeyle 20'şer eklenir.
 
-**Neden:** Adresi kaybeden kampanyayı bulabilsin. **Alternatif:** Sayfalama ve arama olan bir kampanya sayfası; case istemiyor. **Bedel:** Daha eski kampanya yalnızca adresiyle açılır.
+**Neden:** Adresi kaybeden, eski de olsa kampanyayı bulabilsin. **Alternatif:** Araması ve filtresi olan ayrı bir kampanya sayfası; case istemiyor. **Bedel:** Çok eski kampanyaya ulaşmak için düğmeye defalarca basılır.
 
-- **Okuma:** Sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. **Bedel:** Açık kalan sayfada durum eskir; güncel durum kampanyanın kendi sayfasındadır.
+- **Sayfa numarası yok:** Sonraki istek görülen son kampanyanın numarasını taşır (`?before=28`). Sayfa numarası olsaydı bu sırada eklenen veya silinen kampanya satırları kaydırır, biri tekrarlanır veya atlanırdı. Cevaptaki `more` daha eskisi olup olmadığını söyler; sorgu bunun için bir fazla kampanya okur.
+- **Kayan kutu:** Liste uzasa da sayfa uzamaz, yaklaşık altı satır görünür. Kısa ekranda kutu ekranın en çok %70'idir, sayfayı kaydıracak yer kalır.
+- **Odak:** Yeni satırlar gelince odak düğmeden ilk yeni satıra geçer. Düğmede kalsaydı klavye kullanan yeni satırları atlar, son sayfada düğmeyle birlikte odak da kaybolurdu. Kullanıcı bu sırada başka yere geçtiyse odak alınmaz.
+- **Sonraki 20 okunamazsa** gelen satırlar kalır, düğmenin üstünde hata yazar ve düğme yeniden dener.
+
+- **Okuma:** Sayfa açılınca ve kampanyadan dönünce okunur, kendiliğinden yenilenmez. **Bedel:** Açık kalan sayfada durum eskir; güncel durum kampanyanın kendi sayfasındadır. Kampanyadan dönünce liste yine ilk 20 ile başlar.
 - **Yeri:** En alttadır, geç gelince hiçbir öğeyi kaydırmaz. Üretim sürerken hazır brief'ler gibi gizlenir.
-- **Hata:** Liste 5 saniyede gelmezse veya okunamazsa yerinde kısa bir hata yazar, brief formu çalışır.
+- **Hata:** İlk 20 kampanya 5 saniyede gelmezse veya okunamazsa yerinde kısa bir hata yazar, brief formu çalışır.
 - **Brief** en fazla 200 karakterdir, satıra sığmayan kısmı görünmez. Tamamı konsaydı ekran okuyucu her satırda 2.000 karaktere kadar okurdu.
 - **Onaylanamayan taslak** da "Onay bekliyor" görünür. Ayırmak için her taslağın kitlesini yeniden hesaplamak gerekirdi; engel kampanya sayfasında yazar.
 
@@ -1248,7 +1253,7 @@ Sorgu `messages_once_per_user_and_channel` indeksiyle kampanyanın mesajlarını
 | 200.000 mesajlık kampanya | 119 ms | 80 ms |
 | 100 mesajı alıp geri koymak | 8 ms | 34 ms |
 
-Kampanya listesi de aynı indeksi kullanır. **Ölçüldü** (aynı gün ve sürüm, 1,2 milyon mesaj, veri bellekte): son 5 kampanyanın her birinde 4.600 mesaj varken 13 ms, birinde 200.000 mesaj varken 65 ms.
+Kampanya listesi de aynı indeksi kullanır. **Ölçüldü** (28 Aralık 2026, aynı sürüm, 1,2 milyon mesaj, veri bellekte): 20 kampanyalık sayfada her kampanyada 4.600 mesaj varken 64 ms, birinde 200.000 mesaj varken 116 ms. Liste 5 kampanyayken aynı ölçüm 13 ve 67 ms idi.
 
 **Neden:** Seed verisinin boyutunda indeks yaklaşık 2 ms kazandırır, her mesajın durum değişikliğini ise pahalılaştırır. Yazma ölçümü aynı satırları tekrar tekrar değiştirdi, gerçek fark daha küçük olabilir.
 

@@ -9,14 +9,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func list(t *testing.T, pool *pgxpool.Pool) []listedCampaign {
-	t.Helper()
+func listPage(pool *pgxpool.Pool, query string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	List(pool)(rec, httptest.NewRequest("GET", "/api/campaigns", nil))
-	return decode[map[string][]listedCampaign](t, rec, 200)["campaigns"]
+	List(pool)(rec, httptest.NewRequest("GET", "/api/campaigns"+query, nil))
+	return rec
 }
 
-func TestListShowsLastFiveNewestFirst(t *testing.T) {
+func list(t *testing.T, pool *pgxpool.Pool) []listedCampaign {
+	t.Helper()
+	return decode[listResponse](t, listPage(pool, ""), 200).Campaigns
+}
+
+func TestListShowsNewestFirst(t *testing.T) {
 	pool, d := setup(t)
 	if got := list(t, pool); got == nil || len(got) != 0 { // null değil, boş liste
 		t.Fatalf("kampanya yokken %#v", got)
@@ -32,9 +36,65 @@ func TestListShowsLastFiveNewestFirst(t *testing.T) {
 		}
 		got = append(got, fmt.Sprint(c.ID, " ", c.Brief))
 	}
-	if want := []string{"6 brief 6", "5 brief 5", "4 brief 4", "3 brief 3", "2 brief 2"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"6 brief 6", "5 brief 5", "4 brief 4", "3 brief 3", "2 brief 2", "1 brief 1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("liste = %q", got)
 	}
+}
+
+// wantPage from'dan to'ya kadar inen numaraları bekler; skip silinmiş olandır.
+func wantPage(t *testing.T, pool *pgxpool.Pool, query string, from, to, skip int64, more bool) {
+	t.Helper()
+	page := decode[listResponse](t, listPage(pool, query), 200)
+	got, want := []int64{}, []int64{}
+	for _, c := range page.Campaigns {
+		got = append(got, c.ID)
+	}
+	for id := from; id >= to; id-- {
+		if id != skip {
+			want = append(want, id)
+		}
+	}
+	if !reflect.DeepEqual(got, want) || page.More != more || page.Campaigns == nil {
+		t.Errorf("%q: %v, daha eskisi %v; beklenen %v, %v", query, got, page.More, want, more)
+	}
+}
+
+func TestListPages(t *testing.T) {
+	pool, d := setup(t)
+	for range 20 {
+		create(t, pool, d)
+	}
+	wantPage(t, pool, "", 20, 1, 0, false)
+	create(t, pool, d)
+	wantPage(t, pool, "", 21, 2, 0, true)
+	wantPage(t, pool, "?before=2", 1, 1, 0, false)
+	wantPage(t, pool, "?before=1", 0, 1, 0, false)
+	wantPage(t, pool, "?before=21", 20, 1, 0, false)
+	wantPage(t, pool, "?before=9223372036854775807", 21, 2, 0, true)
+	for _, bad := range []string{"", "abc", "0", "-1", "1.5", "9223372036854775808", "5,6"} {
+		wantError(t, listPage(pool, "?before="+bad), 400, "bad_request")
+	}
+}
+
+// Sayfalar okunurken kampanya eklenir ve silinirse kalanların hiçbiri tekrarlanmaz veya atlanmaz.
+func TestListPagesSurviveChanges(t *testing.T) {
+	pool, d := setup(t)
+	versions := map[int64]int64{}
+	add := func() {
+		id, version := create(t, pool, d)
+		versions[id] = version
+	}
+	for range 45 {
+		add()
+	}
+	wantPage(t, pool, "", 45, 26, 0, true)
+	add()
+	wantDeleted(t, deleteCampaign(pool, 40, versions[40])) // okunmuş sayfadan
+	wantDeleted(t, deleteCampaign(pool, 26, versions[26])) // sonraki sayfanın başladığı numara
+	wantPage(t, pool, "?before=26", 25, 6, 0, true)
+	add()
+	wantDeleted(t, deleteCampaign(pool, 3, versions[3])) // henüz okunmamış sayfadan
+	wantPage(t, pool, "?before=6", 5, 1, 3, false)
 }
 
 // Liste ile kampanya sayfası aynı şeyi söylemelidir. Beklenen değer /status cevabından, sayfanın
@@ -107,7 +167,5 @@ func TestPageReadsRealList(t *testing.T) {
 	exec(t, pool, `UPDATE messages SET status = 'sent', claim_no = 1, attempts = 1, finished_at = now()
 		WHERE campaign_id <= 2 OR campaign_id = 3 AND user_id = 1`)
 	exec(t, pool, `UPDATE messages SET status = 'failed' WHERE campaign_id = 1`)
-	rec := httptest.NewRecorder()
-	List(pool)(rec, httptest.NewRequest("GET", "/api/campaigns", nil))
-	matches(t, "campaigns.json", rec.Body.String())
+	matches(t, "campaigns.json", listPage(pool, "").Body.String())
 }

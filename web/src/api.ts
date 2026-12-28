@@ -112,11 +112,13 @@ export interface ListedCampaign {
   problems: number // başarısız, belirsiz ve izni geri çekilen mesaj
 }
 
-// getCampaigns son kampanyaları yeniden eskiye, okunamazsa undefined döner.
-export async function getCampaigns(): Promise<ListedCampaign[] | undefined> {
+// getCampaigns en yeni 20 kampanyayı, before verilirse ondan eski 20 kampanyayı yeniden eskiye döner.
+// more daha eskisi olduğunu söyler. Okunamazsa undefined döner.
+export async function getCampaigns(before?: number): Promise<{ campaigns: ListedCampaign[]; more: boolean } | undefined> {
   try {
-    const response = await fetch('/api/campaigns', { signal: AbortSignal.timeout(5000) })
-    if (response.ok) return (await response.json()).campaigns
+    const response = await fetch(before ? `/api/campaigns?before=${before}` : '/api/campaigns', { signal: AbortSignal.timeout(5000) })
+    const page = await response.json()
+    if (response.ok && page.campaigns) return page
   } catch {}
 }
 

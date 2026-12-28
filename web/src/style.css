@@ -620,6 +620,26 @@ textarea:read-only,
   color: var(--color-action-hover);
 }
 
+/* Yaklaşık altı satır; yarım kalan satır kutunun kaydığını gösterir. */
+.recent ul {
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+}
+
+/* Kayan kutu dışarı taşan çerçeveyi keserdi. */
+.recent :focus-visible {
+  outline-offset: -2px;
+}
+
+.recent button {
+  color: var(--color-action);
+  font-weight: 600;
+}
+
+.recent .invalid {
+  padding: 0.75rem var(--space-m) 0;
+}
+
 .recent a {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -733,6 +753,10 @@ textarea:read-only,
 }
 
 @media (min-width: 48rem) {
+  .recent ul {
+    max-height: 18rem;
+  }
+
   .recent a {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
