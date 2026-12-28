@@ -301,7 +301,9 @@ const count = (n: number) => n.toLocaleString('tr-TR')
       <div class="head">
         <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
         <div class="title">
-          <h2 ref="title" tabindex="-1">Kampanya {{ id }}{{ generated ? ' kaydedildi' : '' }}</h2>
+          <!-- Odak buraya gelince ekran okuyucu üretilen kampanyanın kaydedildiğini de okur. -->
+          <h2 ref="title" tabindex="-1" :aria-describedby="generated && 'saved'">Kampanya {{ id }}</h2>
+          <span v-if="generated" id="saved" hidden>Kaydedildi</span>
           <span v-if="state" class="tag" :class="{ good: ['Onaylandı', 'Gönderildi'].includes(state), warn: state === 'Bitti', bad: state === 'Onaylanamaz' }">{{ state }}</span>
           <p role="status" class="muted">{{ loading ? 'Önizleme yükleniyor…' : '' }}</p>
           <button v-if="preview && !draft" ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button>
@@ -313,7 +315,7 @@ const count = (n: number) => n.toLocaleString('tr-TR')
           </div>
         </div>
         <p v-if="campaign || generated" class="brief">{{ campaign?.brief ?? generated?.brief }}</p>
-        <p v-if="generated?.rewritten">Metin bir kez yeniden yazıldı: {{ generated.rewritten }}</p>
+        <p v-if="generated?.rewritten">{{ generated.rewritten }} Metin bu yüzden bir kez yeniden yazıldı.</p>
       </div>
 
       <!-- Panelde değil: dar ekranda onay çubuğu her yerde durur, uyarı ondan önce görülmelidir. -->

@@ -64,8 +64,10 @@ test('gerçek akış baştan sona: taslak, reset, son metin, yeni adres', async 
   await raw('event: reset' + after)
   expect(location.pathname).toBe('/campaigns/7')
   expect(page.get('.bubble').text()).toContain('%20 indirim')
-  expect(document.activeElement?.textContent).toBe('Kampanya 7 kaydedildi')
-  expect(page.text()).toContain("Metin bir kez yeniden yazıldı: Brief'te olmayan oran: %50")
+  const title = document.activeElement!
+  expect(title.textContent).toBe('Kampanya 7')
+  expect(document.getElementById(title.getAttribute('aria-describedby')!)?.textContent).toBe('Kaydedildi')
+  expect(page.text()).toContain("İlk metinde sorun vardı. Brief'te olmayan oran: %50. Metin bu yüzden bir kez yeniden yazıldı.")
 })
 
 test('reset üç taslağı da siler ve sebebini yazar', async () => {
@@ -75,7 +77,7 @@ test('reset üç taslağı da siler ve sebebini yazar', async () => {
   await send('segment', segment)
   for (const field of ['sms', 'email_subject', 'email_body']) await send('text', { field, text: `taslak-${field}` })
   expect(page.get('.texts').text().match(/taslak-/g)).toHaveLength(3)
-  await send('reset', { reason: 'LLM şu an yoğun, 2 saniye sonra yeniden denenecek.', problem: 'LLM yoğundu.' })
+  await send('reset', { reason: 'LLM şu an yoğun, 2 saniye sonra yeniden denenecek.', note: 'LLM yoğundu.' })
   expect(page.get('.texts').text()).not.toContain('taslak-')
   expect(stage()).toBe('LLM şu an yoğun, 2 saniye sonra yeniden denenecek.')
   await send('text', { field: 'sms', text: 'ikinci' })
@@ -180,7 +182,7 @@ test('geri düğmesi brief\'e, ileri düğmesi sonuca döner', async () => {
   expect(document.activeElement?.id).toBe('brief')
   await move(() => history.forward())
   expect(page.get('form').isVisible()).toBe(false)
-  expect(page.text()).toContain('Kampanya 12 kaydedildi')
+  expect(page.text()).toContain('Kampanya 12')
   await page.get('a[href="/"]').trigger('click')
   await flushPromises()
   expect(value()).toBe('Duyur')
@@ -189,7 +191,7 @@ test('geri düğmesi brief\'e, ileri düğmesi sonuca döner', async () => {
 
 test('sonuçtaki metin yeniden yazılmış değilse öyle denmez', async () => {
   const { page, send, write, submit } = await open()
-  const reset = { reason: 'Yeniden yazılıyor', problem: 'sebep' }
+  const reset = { reason: 'Yeniden yazılıyor', note: 'sebep' }
   await write('Duyur')
   await submit()
   await send('reset', reset) // kitle yeniden denendi, metin henüz yoktu

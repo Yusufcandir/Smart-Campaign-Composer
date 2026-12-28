@@ -220,13 +220,13 @@ test('üretimden sonra ve yenilenince aynı önizleme görünür', async () => {
   await flushPromises()
   const result = page.get('.columns .result').html()
   expect(page.get('.bubble').text()).toBe('Merhaba Ali, %30')
-  expect(page.text()).toContain("Metin bir kez yeniden yazıldı: Brief'te olmayan oran: %50")
+  expect(page.text()).toContain("İlk metinde sorun vardı. Brief'te olmayan oran: %50. Metin bu yüzden bir kez yeniden yazıldı.")
   page.unmount()
 
   const again = await open('/campaigns/7', ok(normal))
   expect(again.page.get('.columns .result').html()).toBe(result)
   expect(again.page.text()).not.toContain('yeniden yazıldı') // sebep kaydedilmez
-  expect(again.page.text()).not.toContain('kaydedildi')
+  expect(again.page.get('h2').attributes('aria-describedby')).toBeUndefined() // yeni kaydedilmedi
 })
 
 test('geç gelen cevap başka kampanyayı göstermez', async () => {

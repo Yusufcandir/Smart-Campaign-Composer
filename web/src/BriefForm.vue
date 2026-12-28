@@ -33,7 +33,7 @@ const stage = ref('')
 const failure = ref('')
 const audience = ref<Audience | null>(null)
 const texts = reactive(emptyTexts())
-let first: (Texts & { problem: string }) | undefined // reset'ten önceki metin
+let first: (Texts & { note: string }) | undefined // reset'ten önceki metin
 
 const input = ref<HTMLTextAreaElement>()
 const button = ref<HTMLButtonElement>()
@@ -79,14 +79,14 @@ function show(event: GenerateEvent, sent: string) {
       texts[event.data.field] += event.data.text
       break
     case 'reset':
-      if (audience.value) first = { ...texts, problem: event.data.problem } // öncesinde kitle denenir, metin yoktur
+      if (audience.value) first = { ...texts, note: event.data.note } // öncesinde kitle denenir, metin yoktur
       Object.assign(texts, emptyTexts())
       stage.value = event.data.reason
       break
     case 'content': {
       // İkinci deneme daha kötüyse sunucu ilk metni tutar; o zaman metin yeniden yazılmış sayılmaz.
       const kept = first && first.sms === event.data.sms && first.email_subject === event.data.email_subject && first.email_body === event.data.email_body
-      emit('generated', { brief: sent, audience: audience.value!, content: event.data, rewritten: kept ? undefined : first?.problem })
+      emit('generated', { brief: sent, audience: audience.value!, content: event.data, rewritten: kept ? undefined : first?.note })
     }
   }
 }

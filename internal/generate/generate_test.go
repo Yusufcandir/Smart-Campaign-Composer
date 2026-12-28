@@ -363,6 +363,39 @@ func TestSpendLimitInEmail(t *testing.T) {
 	}
 }
 
+// Not metin düzeldikten sonra okunur, geçmiş zamandadır. Modele giden sorun değişmez.
+func TestResetNoteIsPastTense(t *testing.T) {
+	const brief = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
+	const spent = "Kitle koşulundaki tutar metinde geçiyordu: 4.000 TL"
+	for _, tt := range []struct{ name, sms, want string }{
+		{"kitle tutarı", "4.000 TL üzeri %40", "İlk metinde sorun vardı. " + spent + "."},
+		{"kitle tutarı ve oran", "4.000 TL üzeri %50", "İlk metinde sorun vardı. Brief'te olmayan oran: %50. " + spent + "."},
+		{"uzunluk", "%40 " + strings.Repeat("a", 166), "İlk metinde sorun vardı. SMS metni 10 karakter uzundu. Sınır 160 karakter."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			text := func(sms string) string {
+				data, _ := json.Marshal(map[string]string{"sms": sms, "email_subject": "%40", "email_body": "%40"})
+				return string(data)
+			}
+			client := contentScript(says(text(tt.sms)), says(text("%40 indirim")))
+			client.segment = []reply{says(`{"segment": {"cities": null, "cart": null, "purchase": null,
+				"total_spend": {"min_tl": 4000, "max_tl": null}}, "unsupported": []}`)}
+			events := new(recorder).runBrief(t.Context(), brief, client, people)
+			i := slices.IndexFunc(events, func(e event) bool { return e.name == "reset" })
+			if i < 0 {
+				t.Fatalf("reset yok: %s", names(events))
+			}
+			reset := last[resetEvent](t, events[:i+1])
+			if reset.Note != tt.want {
+				t.Errorf("not = %q", reset.Note)
+			}
+			if p := client.contReqs[1].Problem; reset.Problem != p || strings.Contains(p, "geçiyordu") || strings.Contains(p, "uzundu") {
+				t.Errorf("modele giden sorun = %q, olaydaki = %q", p, reset.Problem)
+			}
+		})
+	}
+}
+
 // Tek yeniden deneme var: tutar, uzunluk ve uydurma oranla birlikteyse de söylenir.
 func TestSpendProblemIsReportedWithOthers(t *testing.T) {
 	const brief = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."

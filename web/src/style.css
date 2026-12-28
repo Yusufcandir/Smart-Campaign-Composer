@@ -654,7 +654,11 @@ textarea:read-only,
 
 /* Yer baştan ayrılır; kitle gelince aşağıdaki mesajlar yerinden oynamaz. */
 .start .audience {
-  min-height: 5.5rem;
+  min-height: 6.25rem;
+}
+
+.audience :is(.notice, .notice + *) {
+  margin-top: var(--space-s);
 }
 
 .counts {

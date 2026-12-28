@@ -115,6 +115,11 @@ make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
 
 İlk açılışta 3.000 sahte kullanıcı ve alışveriş geçmişleri yüklenir. Emailler `@example.com`, telefonlar geçersiz `+90 000` alan kodunu kullanır. Tekrar açmak veriyi çoğaltmaz.
 
+**Kitle 0 kişi çıkarsa** önce bu iki sınıra bakın:
+
+- **Şehirler:** Kullanıcılar yalnızca şu 10 şehirdedir: İstanbul, Ankara, İzmir, Bursa, Antalya, Adana, Konya, Şanlıurfa, Gaziantep, Eskişehir. Başka bir il yazılırsa kural doğru kurulur ama kimse bulunmaz.
+- **Toplam harcama:** Alışveriş yapan herkesin tek alışverişi vardır, toplam harcaması 50 ile 5.000 TL arasındadır. "5.000 TL üzeri harcayanlar" kimseyi bulmaz.
+
 **30 gün sınırı:** Tarihler ilk kurulum anına göre hesaplanır. "Son 30 gün" kullanan kitleler günler geçtikçe küçülür ve kurulumdan 30 gün sonra boşalır. Veriyi yenilemek için veritabanını silip yeniden başlat:
 
 ```sh
@@ -158,7 +163,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - Gönderim sürerken sayılar, son cevaptan 1 saniye sonra yeniden sorulur. Bağlantı koparsa son sayılar ve saati kalır, 2, 5 ve 10 saniye arayla yeniden denenir. Sekme arka plandayken sorulmaz, gönderim worker'da sürer.
 - Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.
 - Onayın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve sonucu yazar.
-- Metin üretilirken yeniden yazıldıysa sonuçta sebebi kalır. Sebep kaydedilmez, sayfa yenilenince kaybolur.
+- Metin üretilirken yeniden yazıldıysa sonuçta bu ve ilk metindeki sorun yazar. İkinci metinde de sorun varsa ayrıca uyarı görünür. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
 - Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.
 - Kampanya yoksa, adresteki numara geçersizse, sunucu hata verirse veya 10 saniye içinde cevap vermezse her biri için ayrı bir hata görünür.
@@ -187,7 +192,7 @@ curl.exe -N http://localhost:8080/api/generate --data-binary "@$env:TEMP\brief.j
 | `start` | Kullanılan model. `mock` ise metinler hazır örnektir, Claude çağrılmaz |
 | `segment` | Okunur kitle cümlesi; toplam, SMS alacak ve email alacak kişi sayısı; kitle seçiminde kullanılmayan istekler varsa uyarı |
 | `text` | Bir alanın taslağına eklenecek parça |
-| `reset` | Taslak silinmeli, yeniden deneniyor. `reason` o anda gösterilen cümle, `problem` yalnızca sebeptir |
+| `reset` | Taslak silinmeli, yeniden deneniyor. `reason` o anda gösterilen cümle, `problem` yalnızca sebeptir. `note` aynı sebebin geçmiş zamanlı hâlidir, üretim bitince gösterilir |
 | `content` | Doğrulanmış son metinler, uyarılar ve kaydedilen kampanyanın kimliği (`campaign_id`, `version_id`). Taslağın yerine geçer |
 | `error` | Üretim başarısız, taslak silinmeli. Mock brief'i tanımadıysa `examples` listesi de gelir, biçimi `/api/config` ile aynıdır |
 
@@ -488,4 +493,5 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Email gövdesi en fazla 10.000 karakter olabilir.
 - Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
 - Yalnızca son 5 kampanya listelenir; daha eskisini açmak için numarası bilinmelidir.
-- Giriş ekranı, kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.
+- **Uygulama tek şirket içindir ve giriş ekranı yoktur.** Adresi açabilen herkes bütün kampanyaları görür ve onaylayabilir. Bu yüzden `docker-compose.yml` adresi yalnızca bu bilgisayara açar (`127.0.0.1`).
+- Kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

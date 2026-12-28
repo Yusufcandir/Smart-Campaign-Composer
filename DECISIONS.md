@@ -991,7 +991,7 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Adres:** `content` gelince `/campaigns/{id}` geçmişe eklenir, geri düğmesi brief'e döner.
 
-**Ekran okuyucu:** Yalnızca aşamalar okunur (kitle seçiliyor, kişi sayısı, yeniden denemenin sebebi, hata). Akan metin okunan bölgenin dışındadır; bitince odak kampanya başlığına geçer.
+**Ekran okuyucu:** Yalnızca aşamalar okunur (kitle seçiliyor, kişi sayısı, yeniden denemenin sebebi, hata). Akan metin okunan bölgenin dışındadır; bitince odak kampanya başlığına geçer. Başlık her zaman "Kampanya 12" yazar; yeni üretilen kampanyada başlığın görünmeyen açıklaması (`aria-describedby`) "Kaydedildi"dir ve odakla birlikte okunur. **Alternatif:** Bunu başlığa yazmak. Gönderimden sonra da orada kalırdı.
 
 **Örnek cevaplar:** `web/src/testdata` içindeki dosyaları Go testleri gerçek cevapla karşılaştırır, sayfanın testleri aynı dosyaları okur. Bir olayın biçimi değişirse testler kalır. **Bedel:** Mock metni değişince bu dosyalar da güncellenir.
 
@@ -1027,7 +1027,7 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 **Geç gelen cevap:** Her kampanyanın ekranı ayrı kurulur. Başka kampanyaya geçilince eski ekran silinir, geç gelen cevabı yeni ekrana yazamaz.
 
-**Yeniden yazmanın sebebi** sonuçta bir satır olarak kalır, çünkü `reset` cümlesi hızlı geçer ve okunamaz. Bunun için `reset` olayına yalnızca sebebi taşıyan `problem` eklendi. İkinci deneme daha kötü olduğu için ilk metin tutulduysa satır yazılmaz. **Bedel:** Sebep kaydedilmez, sayfa yenilenince veya link başka sekmede açılınca görünmez.
+**Yeniden yazmanın sebebi** sonuçta bir satır olarak kalır, çünkü `reset` cümlesi hızlı geçer ve okunamaz. Satır geçmiş zamandadır ("İlk metinde sorun vardı. … Metin bu yüzden bir kez yeniden yazıldı."), yoksa düzelmiş metinde sorun sürüyor gibi okunur. Bunun için `reset` olayında ayrı bir `note` vardır; modele giden ve eval raporuna yazılan `problem` şimdiki zamanda kalır. İkinci metinde de sorun varsa uyarı ayrıca görünür. İkinci deneme daha kötü olduğu için ilk metin tutulduysa satır yazılmaz. **Bedel:** Sebep kaydedilmez, sayfa yenilenince veya link başka sekmede açılınca görünmez.
 
 ### Dil ve paketler: TypeScript 6.0.3
 

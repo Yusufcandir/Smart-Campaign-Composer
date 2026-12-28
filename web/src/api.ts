@@ -41,7 +41,7 @@ export type GenerateEvent =
   | { name: 'start'; data: { model: string } }
   | { name: 'segment'; data: Audience }
   | { name: 'text'; data: { field: keyof Texts; text: string } }
-  | { name: 'reset'; data: { reason: string; problem: string } }
+  | { name: 'reset'; data: { reason: string; note: string } }
   | { name: 'content'; data: Content }
   | { name: 'error'; data: { message: string } }
 

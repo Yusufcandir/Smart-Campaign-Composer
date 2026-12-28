@@ -14,6 +14,17 @@ import (
 // Modelin döndürdüğü JSON'un alanları.
 var contentFields = []string{"sms", "email_subject", "email_body"}
 
+// Modele söylenen sorun şimdiki zamandadır. Sayfa onu metin düzeldikten sonra gösterir, orada geçmiş zaman olur.
+const (
+	spendFound = "Kitle koşulundaki tutar metinde geçiyor: "
+	spendRule  = ". Bu tutar mesajın kime gideceğini anlatır, teklifin koşulu değildir ve metne yazılmamalı"
+	tooLong    = " karakter uzun. Sınır "
+)
+
+var past = strings.NewReplacer(
+	spendFound, "Kitle koşulundaki tutar metinde geçiyordu: ", spendRule, "",
+	tooLong, " karakter uzundu. Sınır ")
+
 // parseContent uzunluk dışındaki bütün kuralları denetler. Tek yeniden deneme olduğu için
 // modele ilk sorun değil hepsi birden söylenir. spend metne yazılan kitle tutarıdır; tek sorun
 // buysa içerik de döner.
@@ -51,8 +62,7 @@ func parseContent(rule *segment.Rule, brief, output string) (c *contentEvent, sp
 		}
 	}
 	if amounts := rule.SpendIn(brief, all); amounts != nil {
-		spend = "Kitle koşulundaki tutar metinde geçiyor: " + strings.Join(amounts, ", ") +
-			". Bu tutar mesajın kime gideceğini anlatır, teklifin koşulu değildir ve metne yazılmamalı"
+		spend = spendFound + strings.Join(amounts, ", ") + spendRule
 	}
 	if problems != nil {
 		if spend != "" {
@@ -79,7 +89,7 @@ func checkLength(c *contentEvent, req llm.Request, smsNames, emailNames []string
 		}
 		excess += over
 		uses := message.Uses(template)
-		text := fmt.Sprintf("%s %d karakter uzun. Sınır %d karakter", name, over, limit.Max)
+		text := fmt.Sprintf("%s %d"+tooLong+"%d karakter", name, over, limit.Max)
 		switch rest := limit.Rest(uses); {
 		case uses == 0:
 		case rest == 0:
