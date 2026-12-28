@@ -34,6 +34,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docs/gercek-claude-denemeleri`: gerçek Claude denemelerinin ham çıktıları ve saklanan eval raporları; kanıttır, değiştirilmez
 - `docs/ekran-goruntuleri`: README'nin başındaki dört ekran görüntüsü, sırayla
+- `ai-sessions`: teslim edilen Claude Code oturumlarının maskelenmiş kayıtları ve `README.md`'si; ham kayıtlar ve maskeleme betiği commit edilmeyen `ai-sessions/raw/` altındadır
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler; `docker-compose.eval.yml`: eval
 
 ## Kurallar

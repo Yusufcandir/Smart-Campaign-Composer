@@ -6,7 +6,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS v
 
 ### Ekran görüntüleri
 
-28 Aralık 2026'da gerçek Claude ile alınmış, seçilmiş örneklerdir. Başarı oranları [ölçüm bölümündedir](#doğruluk-ölçümü-eval).
+28 Aralık 2026'da gerçek Claude ile alınmış, seçilmiş örneklerdir; aynı günkü son prompt düzeltmesinden önceye aittir. Başarı oranları [ölçüm bölümündedir](#doğruluk-ölçümü-eval).
 
 **1. Brief:** Pazarlamacı isteğini yazar; altta önceki kampanyalar durumlarıyla listelenir.
 
