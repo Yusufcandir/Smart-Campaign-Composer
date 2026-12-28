@@ -18,24 +18,27 @@ var contentFields = []string{"sms", "email_subject", "email_body"}
 const (
 	spendFound = "Kitle koşulundaki tutar metinde geçiyor: "
 	spendRule  = ". Bu tutar mesajın kime gideceğini anlatır, teklifin koşulu değildir ve metne yazılmamalı"
+	cartFound  = "Brief'te sepet geçmediği halde metinde geçiyor"
+	cartRule   = ". Metin müşterinin sepetinden söz etmemeli"
 	tooLong    = " karakter uzun. Sınır "
 )
 
 var past = strings.NewReplacer(
 	spendFound, "Kitle koşulundaki tutar metinde geçiyordu: ", spendRule, "",
+	cartFound, "Brief'te sepet geçmediği halde metinde geçiyordu", cartRule, "",
 	tooLong, " karakter uzundu. Sınır ")
 
 // parseContent uzunluk dışındaki bütün kuralları denetler. Tek yeniden deneme olduğu için
-// modele ilk sorun değil hepsi birden söylenir. spend metne yazılan kitle tutarıdır; tek sorun
-// buysa içerik de döner.
-func parseContent(rule *segment.Rule, brief, output string) (c *contentEvent, spend string, err error) {
+// modele ilk sorun değil hepsi birden söylenir. spend metne yazılan kitle tutarı, cart
+// gereksiz yere anılan sepettir; tek sorun bunlarsa içerik de döner.
+func parseContent(rule *segment.Rule, brief, output string) (c *contentEvent, spend, cart string, err error) {
 	var fields map[string]*string
 	if err := json.Unmarshal([]byte(output), &fields); err != nil || len(fields) != len(contentFields) {
-		return nil, "", &invalidError{problem: "Çıktı yalnızca sms, email_subject ve email_body metinlerinden oluşan bir JSON nesnesi olmalı"}
+		return nil, "", "", &invalidError{problem: "Çıktı yalnızca sms, email_subject ve email_body metinlerinden oluşan bir JSON nesnesi olmalı"}
 	}
 	for _, name := range contentFields {
 		if fields[name] == nil {
-			return nil, "", &invalidError{problem: name + " alanı eksik veya metin değil"}
+			return nil, "", "", &invalidError{problem: name + " alanı eksik veya metin değil"}
 		}
 	}
 	c = &contentEvent{SMS: *fields["sms"], EmailSubject: *fields["email_subject"],
@@ -64,18 +67,23 @@ func parseContent(rule *segment.Rule, brief, output string) (c *contentEvent, sp
 	if amounts := rule.SpendIn(brief, all); amounts != nil {
 		spend = spendFound + strings.Join(amounts, ", ") + spendRule
 	}
+	if rule.CartIn(brief, all) {
+		cart = cartFound + cartRule
+	}
 	if problems != nil {
-		if spend != "" {
-			problems = append(problems, spend)
-		}
-		return nil, "", &invalidError{problem: strings.Join(problems, ". ")}
+		return nil, "", "", &invalidError{problem: joinProblems(append(problems, spend, cart)...)}
 	}
 
 	c.Warnings = append(c.Warnings, message.Differences(brief, "SMS metninde", c.SMS)...)
-	c.Warnings = append(c.Warnings, rule.SpendWarnings(brief, "SMS metninde", c.SMS)...)
+	c.Warnings = append(c.Warnings, rule.TextWarnings(brief, "SMS metninde", c.SMS)...)
 	c.Warnings = append(c.Warnings, message.Differences(brief, "email'de", email)...)
-	c.Warnings = append(c.Warnings, rule.SpendWarnings(brief, "email'de", email)...)
-	return c, spend, nil
+	c.Warnings = append(c.Warnings, rule.TextWarnings(brief, "email'de", email)...)
+	return c, spend, cart, nil
+}
+
+// joinProblems boş olmayan sorunları tek metinde birleştirir.
+func joinProblems(problems ...string) string {
+	return strings.Join(slices.DeleteFunc(problems, func(p string) bool { return p == "" }), ". ")
 }
 
 // checkLength sınırı aşan karakter sayısını döner. Pazarlamacı için uyarıyı c'ye ekler,

@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -345,6 +346,81 @@ func TestSpendLimitInText(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Sepet ne kitlede ne brief'te varsa metinde de aranır; tutardan sonra, uzunluktan önce gelir.
+func TestCartInText(t *testing.T) {
+	const (
+		plain    = "Toplam 4.000 TL ve üzeri harcayanlara %40 indirimi bildir."
+		inBrief  = "Herkese sepette %40 indirimi bildir."
+		everyone = `null, "purchase": null, "total_spend": null`
+		spenders = `null, "purchase": null, "total_spend": {"min_tl": 4000, "max_tl": null}`
+		adders   = `{"added": true, "days": 30}, "purchase": null, "total_spend": null`
+		warning  = "Kitle ve brief sepetten söz etmiyor, ama SMS metninde \"sepet\" geçiyor. Müşterinin sepetinde ürün olmayabilir, onaylamadan önce kontrol edin."
+		clean    = "%40 indirim"
+		cart     = "SEPETİNİZDEKİ ürünlerde %40"
+		cart2    = "Sepetinde %40"
+		spend    = "4.000 TL üzeri %40"
+	)
+	filler := strings.Repeat("a", 170)
+	inEmail := strings.Replace(warning, "SMS metninde", "email'de", 1)
+	tests := []struct {
+		name, brief, rule string
+		first, second     [3]string // SMS, konu, gövde; second boşsa ikinci çağrı olmaz
+		want              string    // SMS
+		warnings          []string  // tutar ve uzunluk uyarısı dışındakiler
+	}{
+		{"ikincisi düzelir", plain, spenders, [3]string{cart}, [3]string{clean}, clean, nil},
+		{"ikisinde de kalır", plain, spenders, [3]string{cart}, [3]string{cart2}, cart2, []string{warning}},
+		{"yalnızca email konusunda", plain, everyone, [3]string{clean, cart}, [3]string{clean, cart}, clean, []string{inEmail}},
+		{"yalnızca email gövdesinde", plain, everyone, [3]string{clean, "", cart}, [3]string{clean, "", cart}, clean, []string{inEmail}},
+		{"ikincisi uzun ama sepetsiz", plain, spenders, [3]string{cart}, [3]string{"%40 " + filler}, "%40 " + filler, nil},
+		{"ikincisi sepetsiz ama tutarlı", plain, spenders, [3]string{cart}, [3]string{spend}, cart, []string{warning}},
+		{"sepetli kitle", plain, adders, [3]string{cart}, [3]string{}, cart, nil},
+		{"brief'te sepet geçiyor", inBrief, everyone, [3]string{cart}, [3]string{}, cart, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text := func(c [3]string) reply {
+				data, _ := json.Marshal(map[string]string{"sms": c[0], "email_subject": cmp.Or(c[1], "%40"), "email_body": cmp.Or(c[2], "%40")})
+				return says(string(data))
+			}
+			client := contentScript(text(tt.first))
+			client.segment = []reply{says(`{"segment": {"cities": null, "cart": ` + tt.rule + `}, "unsupported": []}`)}
+			if tt.second[0] != "" {
+				client.content = append(client.content, text(tt.second))
+			}
+			events := new(recorder).runBrief(t.Context(), tt.brief, client, people)
+			c := last[contentEvent](t, events)
+			if len(client.contReqs) != len(client.content) || c.SMS != tt.want {
+				t.Fatalf("%d çağrı, SMS = %q", len(client.contReqs), c.SMS)
+			}
+			c.Warnings = slices.DeleteFunc(c.Warnings, func(w string) bool { return !strings.Contains(w, "sepet") })
+			if !slices.Equal(c.Warnings, tt.warnings) {
+				t.Errorf("uyarılar = %q", c.Warnings)
+			}
+			if tt.second[0] == "" {
+				return
+			}
+			if p := client.contReqs[1].Problem; p != "Brief'te sepet geçmediği halde metinde geçiyor. Metin müşterinin sepetinden söz etmemeli" {
+				t.Errorf("neden = %q", p)
+			}
+			i := slices.IndexFunc(events, func(e event) bool { return e.name == "reset" })
+			if note := last[resetEvent](t, events[:i+1]).Note; note != "İlk metinde sorun vardı. Brief'te sepet geçmediği halde metinde geçiyordu." {
+				t.Errorf("not = %q", note)
+			}
+		})
+	}
+}
+
+// Sepet, uydurma oranla birlikteyse de söylenir: tek yeniden deneme var.
+func TestCartProblemIsReportedWithOthers(t *testing.T) {
+	output := `{"sms": "Sepetinizde %50", "email_subject": "a", "email_body": "b"}`
+	client := contentScript(says(output), says(validContent))
+	run(t.Context(), client, people)
+	if p := client.contReqs[1].Problem; !strings.Contains(p, "%50") || !strings.Contains(p, "sepetinden söz etmemeli") {
+		t.Errorf("neden = %q", p)
 	}
 }
 

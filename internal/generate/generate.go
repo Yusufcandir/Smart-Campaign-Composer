@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/campaign"
@@ -94,7 +95,7 @@ const (
 // invalidError çıktının kurallara uymadığını söyler. Metni modele geri verilir.
 type invalidError struct {
 	problem string
-	fixable bool // metin yine de gösterilebilir: tek sorun uzunluk veya kitle tutarı
+	fixable bool // metin yine de gösterilebilir: tek sorun uzunluk, kitle tutarı veya sepet
 }
 
 func (e *invalidError) Error() string { return e.problem }
@@ -190,29 +191,23 @@ func (g *Generator) content(ctx context.Context, rule *segment.Rule, brief strin
 		return g.Client.Content(ctx, req, d.write)
 	}
 
-	// Tek sorunu uzunluk veya kitle tutarı olan metin elle düzeltilebilir, bu yüzden saklanır.
-	// Önce tutarı yazmayan seçilir: uzunluk onayı zaten engeller, yanlış koşul gözden kaçabilir.
+	// Tek sorunu uzunluk, kitle tutarı veya sepet olan metin elle düzeltilebilir, bu yüzden saklanır.
+	// Önce tutarı, sonra sepeti yazmayan seçilir: uzunluk onayı zaten engeller, yanlış bilgi gözden kaçabilir.
 	var (
-		best       *contentEvent
-		bestSpend  bool
-		bestExcess int
+		best     *contentEvent
+		bestRank []int // tutar, sepet, sınırı aşan karakter; küçük olan iyidir
 	)
 	err := attempt(ctx, "content", contentTimeout, emit, req, call, func(output string) error {
-		content, spend, err := parseContent(rule, brief, output)
+		content, spend, cart, err := parseContent(rule, brief, output)
 		if err != nil {
 			return err
 		}
 		excess, problem := checkLength(content, req, smsNames, emailNames)
-		hasSpend := spend != ""
-		if best == nil || bestSpend && !hasSpend || bestSpend == hasSpend && excess <= bestExcess {
-			best, bestSpend, bestExcess = content, hasSpend, excess
+		rank := []int{min(len(spend), 1), min(len(cart), 1), excess}
+		if best == nil || slices.Compare(rank, bestRank) <= 0 {
+			best, bestRank = content, rank
 		}
-		if hasSpend && excess > 0 {
-			problem = spend + ". " + problem
-		} else if hasSpend {
-			problem = spend
-		}
-		if problem != "" {
+		if problem = joinProblems(spend, cart, problem); problem != "" {
 			return &invalidError{problem: problem, fixable: true}
 		}
 		return nil

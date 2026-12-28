@@ -2,6 +2,8 @@ package segment
 
 import (
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/Yusufcandir/Smart-Campaign-Composer/internal/message"
 )
@@ -45,12 +47,25 @@ func (r Rule) SpendIn(brief, text string) []string {
 	return found
 }
 
-// SpendWarnings SpendIn'in bulduklarını pazarlamacıya uyarı olarak yazar. where: "SMS metninde".
-func (r Rule) SpendWarnings(brief, where, text string) []string {
+// CartIn metnin sepetten söz ettiğini, ama ne kitlenin ne brief'in bunu gerektirdiğini söyler.
+// "Ürünleri sepetinize ekleyin" gibi yanlış olmayan bir cümleyi de bulur.
+func (r Rule) CartIn(brief, text string) bool {
+	mentions := func(s string) bool {
+		return strings.Contains(strings.ToLowerSpecial(unicode.TurkishCase, s), "sepet")
+	}
+	return (r.Cart == nil || !r.Cart.Added) && !mentions(brief) && mentions(text)
+}
+
+// TextWarnings SpendIn ve CartIn'in bulduklarını pazarlamacıya uyarı olarak yazar. where: "SMS metninde".
+func (r Rule) TextWarnings(brief, where, text string) []string {
 	var warnings []string
 	for _, amount := range r.SpendIn(brief, text) {
 		warnings = append(warnings, amount+" brief'te kitle koşulu, ama "+where+
 			" geçiyor. Teklifin koşulu gibi okunabilir, onaylamadan önce kontrol edin.")
+	}
+	if r.CartIn(brief, text) {
+		warnings = append(warnings, "Kitle ve brief sepetten söz etmiyor, ama "+where+
+			" \"sepet\" geçiyor. Müşterinin sepetinde ürün olmayabilir, onaylamadan önce kontrol edin.")
 	}
 	return warnings
 }

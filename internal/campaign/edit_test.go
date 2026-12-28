@@ -263,6 +263,36 @@ func TestSpendLimitOnlyWarns(t *testing.T) {
 	}
 }
 
+// Sepet ne kitlede ne brief'te varsa metindeki sepet için uyarılır; kayıt ve onay sürer.
+func TestCartOnlyWarns(t *testing.T) {
+	pool, d := setup(t)
+	d.Rule, d.SegmentWarnings = &segment.Rule{}, []string{}
+	d.Brief, d.SMS = "Herkese %30 indirim", "Sepetinizde %30"
+	var err error
+	if d.Recipients, err = segment.Audience(t.Context(), pool, d.Rule, asOf); err != nil {
+		t.Fatal(err)
+	}
+	id, base := create(t, pool, d)
+	warning := func(where string) string {
+		return "Kitle ve brief sepetten söz etmiyor, ama " + where + " \"sepet\" geçiyor. Müşterinin sepetinde ürün olmayabilir, onaylamadan önce kontrol edin."
+	}
+	if p := getCampaign(t, pool, id).Preview; !p.Approvable || !slices.Equal(p.Warnings, []string{warning("SMS metninde")}) {
+		t.Errorf("önizleme: onaylanabilir = %t, uyarılar = %q", p.Approvable, p.Warnings)
+	}
+	// Düzeltilen metnin uyarısı kalkar, sonradan yazılanınki gelir.
+	c := decode[campaignResponse](t, post(pool, id, request(base, newSMS, newEmail)), 201)
+	if slices.ContainsFunc(c.Preview.Warnings, func(w string) bool { return strings.Contains(w, "sepet") }) {
+		t.Errorf("düzeltilen metin: uyarılar = %q", c.Preview.Warnings)
+	}
+	c = decode[campaignResponse](t, post(pool, id, request(c.Version.ID, newSMS, `{"subject": "SEPETİNİZDE %30", "body": "%30"}`)), 201)
+	if !c.Preview.Approvable || !slices.Equal(c.Preview.Warnings, []string{warning("email'de")}) {
+		t.Errorf("düzenleme: onaylanabilir = %t, uyarılar = %q", c.Preview.Approvable, c.Preview.Warnings)
+	}
+	if rec := approveVersion(pool, id, c.Version.ID); rec.Code != 200 {
+		t.Errorf("onay = %d: %s", rec.Code, rec.Body)
+	}
+}
+
 func TestBadEditRequests(t *testing.T) {
 	pool, d := setup(t)
 	id, base := create(t, pool, d)

@@ -261,7 +261,7 @@ Başarılı istek 201 ile yeni versiyonu ve önizlemesini döner, cevap `GET` il
 | 413 | `too_large` | İstek 64 KB'tan büyük |
 | 422 | `invalid_content` | Metin geçersiz veya iki kanal da kapalı. `fields` hangi alanda ne sorun olduğunu yazar |
 
-Karakter sınırını aşan metin kaydedilir ama `preview.blockers` içinde engel olarak görünür. Brief'te olmayan oran ve bağlantı ile metne yazılan kitle tutarı ("toplam 4.000 TL harcayanlara" içindeki 4.000 TL) yalnızca uyarı verir.
+Karakter sınırını aşan metin kaydedilir ama `preview.blockers` içinde engel olarak görünür. Brief'te olmayan oran ve bağlantı ile metne yazılan kitle tutarı ("toplam 4.000 TL harcayanlara" içindeki 4.000 TL) yalnızca uyarı verir. Kitle ve brief sepetten söz etmediği halde metinde "sepet" geçmesi de böyledir.
 
 ### Onay
 
@@ -504,9 +504,10 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - **Brief'teki kanal isteği uygulanmaz.** "Yalnızca SMS at" yazılsa da SMS ve email metni birlikte üretilir.
 - Kitle belirtmeyen brief bütün kullanıcıları seçer, sonuçta bu ayrıca belirtilir.
 - Az harcayanlarla hiç alışveriş yapmayanlar tek kampanyada birlikte seçilemez.
-- **Mesajda yalnızca yüzde oranı, bağlantı ve kitlenin harcama sınırı kontrol edilir.** Uydurulmuş başka bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. `https://` olmadan yazılmış, uzantısı yaygın olmayan bir adres de gözden kaçar.
+- **Mesajda yalnızca yüzde oranı, bağlantı, kitlenin harcama sınırı ve gereksiz yere anılan sepet kontrol edilir.** Uydurulmuş başka bir TL tutarı, tarih veya kampanya koşulu yakalanmaz. `https://` olmadan yazılmış, uzantısı yaygın olmayan bir adres de gözden kaçar.
 - **Kitle tutarının metne teklif koşulu gibi yazılması her zaman yakalanmaz.** Yazıyla tutar ("dört bin lira") ve tutarsız yazılmış koşul ("yüksek tutarlı alışverişlerinizde") gözden kaçar. Brief kitle tutarını iki veya daha çok kez yazıyorsa bu denetim yapılmaz, çünkü tutar teklifin de koşulu olabilir.
 - Teklif kitle tutarını yeniden yazmadan kullanıyorsa ("4.000 TL harcayanlara, aynı tutarın üzerindeki alışverişte %10") doğru metin de uyarı alır.
+- **Sepet denetimi cümlenin anlamına bakmaz.** Kitle ve brief sepetten söz etmiyorsa "Ürünleri sepetinize ekleyin" gibi doğru bir cümle de yeniden denenir ve uyarı alabilir. Brief'te "sepet" geçiyorsa denetim yapılmaz.
 - **Kitlenin şehri kampanyanın yeri gibi yazılabilir.** Bunu yalnızca prompt önler, kod denetlemez. Şehir seçen kampanyada metni onaylamadan önce okuyun.
 - **Rakamsız indirim ifadeleri yakalanmaz.** Mesaj "yarı fiyatına" veya "iki kat indirim" derse bu, brief'teki oranla karşılaştırılmaz.
 - "%30 veya 50" ve "%20-30-40" yazımlarında son sayı oran olarak tanınmaz.

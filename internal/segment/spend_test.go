@@ -5,6 +5,27 @@ import (
 	"testing"
 )
 
+func TestCartIn(t *testing.T) {
+	added, notAdded := Rule{Cart: &Cart{Added: true}}, Rule{Cart: &Cart{}}
+	for _, tt := range []struct {
+		name, brief, text string
+		rule              Rule
+		want              bool
+	}{
+		{"ekli", "herkese indirim", "Sepetinizdeki ürünlerde indirim", Rule{}, true},
+		{"büyük harf", "herkese indirim", "SEPETİNİZDE İNDİRİM", Rule{}, true},
+		{"yanlış olmayan cümle de bulunur", "herkese indirim", "Ürünleri sepetinize ekleyin", Rule{}, true},
+		{"sepet yok", "herkese indirim", "Ürünlerde indirim", Rule{}, false},
+		{"kitle ekleyenler", "ürün ekleyenlere indirim", "Sepetinizdeki ürünler", added, false},
+		{"kitle eklemeyenler", "ürün eklemeyenlere indirim", "Sepetinizdeki ürünler", notAdded, true},
+		{"brief'te geçiyor", "SEPETTE %20 indirim", "Sepette %20 indirim", Rule{}, false},
+	} {
+		if got := tt.rule.CartIn(tt.brief, tt.text); got != tt.want {
+			t.Errorf("%s: %t", tt.name, got)
+		}
+	}
+}
+
 func TestSpendIn(t *testing.T) {
 	low, high := 1000, 2500
 	above, below := 1001, 2499 // "1.000 TL'yi geçen", "2.500 TL'nin altında"

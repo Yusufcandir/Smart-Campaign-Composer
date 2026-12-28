@@ -354,7 +354,7 @@ Her alandan önce bayt uzunluğu 8 bayt (big-endian) olarak yazılır. Yoksa `ab
 - **Onaylanmış kampanya** düzenlenemez, 409 `already_approved` döner.
 - **Kapatılan kanal** istekte `null` yazılır, metni saklanır. Yazılmayan alan 400 döner; unutulan bir alan kanalı sessizce kapatmamalıdır. Yeniden açılan kanalın metni istekte gelir ve denetlenir.
 - **Geçersiz metin** (boş, bilinmeyen değişken gibi) kaydedilmez; 422 cevabında her alanın sorunu ayrı yazar. **Sınırı aşan metin** kaydedilir ama onayı engeller. Kaç kişide aştığı kitleye bağlıdır ve pazarlamacı bunu önizlemede görür.
-- **Brief'te olmayan oran veya bağlantı** yalnızca uyarıdır. Modelin çıktısında aynı durum hatadır: model uydurmuş olabilir, pazarlamacı ise bilerek yazmıştır. **Kitle tutarı** da yalnızca uyarıdır ([Kitle tutarı](#kitle-tutarı)).
+- **Brief'te olmayan oran veya bağlantı** yalnızca uyarıdır. Modelin çıktısında aynı durum hatadır: model uydurmuş olabilir, pazarlamacı ise bilerek yazmıştır. **Kitle tutarı** ve **gereksiz sepet** de yalnızca uyarıdır ([Kitle tutarı](#kitle-tutarı), [Gereksiz sepet](#gereksiz-sepet)).
 - Sayı, özet ve cevaptaki önizleme aynı alıcı listesinden hesaplanır.
 
 **Alternatif:** Ayrı bir yenileme endpoint'i. Aynı kilit ve kayıt kodunu ikinci kez isterdi.
@@ -741,7 +741,7 @@ Parantezdeki sayı raporun deneme numarasıdır. Bunlar metinler okunarak bulund
 
 Bu hali case'in brief'iyle uygulamada bir kez denendi, indirim ve sepet aynı cümledeydi. Ölçüm henüz yapılmadı. Eval cümlelerin bağlı olup olmadığını saymaz, metinler okunur.
 
-**Bedel:** Backend bunlardan yalnızca kitlenin harcama tutarını denetler ([Kitle tutarı](#kitle-tutarı)), kalanını insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
+**Bedel:** Backend bunlardan yalnızca kitlenin harcama tutarını ([Kitle tutarı](#kitle-tutarı)) ve gereksiz yere anılan sepeti ([Gereksiz sepet](#gereksiz-sepet)) denetler, kalanını insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
 
 ### Hatalı veya eksik çıktı
 
@@ -753,7 +753,7 @@ Bu hali case'in brief'iyle uygulamada bir kez denendi, indirim ve sepet aynı c�
 | Yarıda kesilen veya token sınırına takılan stream | Ekrandaki taslak silinir, baştan bir kez daha denenir |
 | Kalıcı hata: geçersiz key, yanlış model adı, hatalı istek, bakiye, harcama sınırı | Yeniden denenmez |
 | Model reddi | Yeniden denenmez, brief'in değiştirilmesi istenir |
-| İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir. Tek sorunu uzunluk veya [kitle tutarı](#kitle-tutarı) olan bir metin varsa hata yerine o, uyarıyla gösterilir |
+| İkinci deneme de başarısız | Hata gösterilir, brief korunur, pazarlamacı yeniden başlatabilir. Tek sorunu uzunluk, [kitle tutarı](#kitle-tutarı) veya [gereksiz sepet](#gereksiz-sepet) olan bir metin varsa hata yerine o, uyarıyla gösterilir |
 | Tarayıcı bağlantısı kopar veya 5 saniye veri okumaz | Model çağrısı veya bekleme iptal edilir, yeniden denenmez |
 | Sunucu kapanır | Stream hata olayıyla hemen biter, diğer istekler tamamlanır |
 
@@ -783,7 +783,7 @@ Go'nun `http.CrossOriginProtection` koruması bütün API'yi sarar. Giriş ekran
 
 Model sınırı ilk denemede öğrenir. Her kanal için o kanalın alıcılarında görünen en uzun isim (yedek hitap dahil) hesaplanır ve istekte sayı olarak bulunur; isim gönderilmez. Değişken metinde kaç kez geçiyorsa isim o kadar sayılır. 41 karakterlik isimle SMS'te bir kullanımda 119, iki kullanımda 78 karakter kalır.
 
-Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez yeniden denenir. Tek sorunu uzunluk olan metin saklanır (kitle tutarı da geçiyorsa seçim [aşağıdaki](#kitle-tutarı) gibidir):
+Alıcısı olmayan kanalın uzunluğu denetlenmez. Sınırı aşan metin bir kez yeniden denenir. Tek sorunu uzunluk olan metin saklanır (kitle tutarı veya gereksiz sepet de geçiyorsa seçim [aşağıdaki](#gereksiz-sepet) gibidir):
 
 - İkinci metin sınıra uyarsa o gösterilir.
 - İkisi de uzunsa daha az aşanı uyarıyla gösterilir.
@@ -799,7 +799,7 @@ Metin doğrulanınca, `content` olayından önce, kampanya ve ilk versiyonu tek 
 
 - **Tek alıcı listesi:** `as_of`, kişi sayısı ve özet, `segment` olayında gösterilen listeden gelir; kayıtta kitle yeniden sorgulanmaz. Metin üretilirken izin değişirse önizleme bunu değişiklik olarak bildirir.
 - **`as_of` mikrosaniyeye kesilir.** PostgreSQL daha hassasını saklamaz; kesilmeseydi pencerenin sınırındaki kişi kayıttan sonra kitleden çıkabilirdi.
-- **Uyarılar:** Modelin kitlede kullanmadığını bildirdiği istekler `segment_warnings` sütununda saklanır, çünkü yeniden hesaplanamaz. Uzunluk, oran ve kitle tutarı uyarıları saklanmaz, her önizlemede metinden ve bugünkü kitleden hesaplanır.
+- **Uyarılar:** Modelin kitlede kullanmadığını bildirdiği istekler `segment_warnings` sütununda saklanır, çünkü yeniden hesaplanamaz. Uzunluk, oran, kitle tutarı ve sepet uyarıları saklanmaz, her önizlemede metinden ve bugünkü kitleden hesaplanır.
 
 | Durum | Sonuç |
 |---|---|
@@ -889,6 +889,30 @@ Kitle cümlesi bu sonuçla kaldı: ilk çıktı düzeldi, teklifin kendi tutarı
 - Teklif aynı tutarı yeniden yazmadan kullanıyorsa ("aynı tutarın üzerinde %10") doğru metin boşuna yeniden denenir ve uyarı alır.
 - Yeniden deneme bir çağrı daha demektir ve tek haktır; ikinci metin sınırı aşarsa düzeltecek deneme kalmaz.
 - Pazarlamacı uyarıyı okumadan onaylarsa yanlış metin gider.
+
+### Gereksiz sepet
+
+28 Aralık 2026 ölçümünde ne kitlesi ne brief'i sepetten söz eden 110 metnin 2'si, müşterinin sepetinde ürün varmış gibi yazdı (`harcama-ve-indirim` 1, `metin-istegi` 2): "Sepetinizdeki ürünlerde %40 indirim". Sepeti boş olan müşteriye yanlış bilgi gider. Eski raporlarda da "sepet" geçen böyle 2 metin var: [`metin-istegi` 4](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) ve [`farkli-tutar` 10](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md). Demek ki sorun yalnızca yeni prompt'a ait değildir.
+
+Kitle tutarıyla aynı yol kullanılır:
+
+- **Ne zaman aranır:** Kural sepetine ürün ekleyenleri seçmiyorsa ve brief'te "sepet" geçmiyorsa. SMS'te, email konusunda ve gövdesinde "sepet" aranır; büyük harf ve ekler de bulunur.
+- **Bulunursa** çıktı bir kez yeniden denenir. Modele brief'te sepet geçmediği ve metnin müşterinin sepetinden söz etmemesi gerektiği söylenir.
+- **İkinci deneme de yazarsa** üretim hata vermez, metin uyarıyla gösterilir.
+- **İki metinden** önce kitle tutarını yazmayan, eşitlerse sepetten söz etmeyen, yine eşitlerse sınırı daha az aşan seçilir.
+- **Önizlemede ve düzenlemeden sonra** uyarı yeniden hesaplanır, kaydı ve onayı engellemez.
+
+**Neden hata değil:** Denetim cümlenin anlamını bilmez. "Ürünleri sepetinize ekleyin" yanlış değildir; `farkli-tutar` 10'daki "Sepet tutarınız 500 TL ve üzerine ulaştığında" cümlesi de doğruydu.
+
+**Alternatif:** Prompt'a yasak eklemek. Yapılan ölçüm eski prompt'u anlatır hale gelirdi ve prompt kuralına model her zaman uymuyor.
+
+**Bedel:**
+
+- Doğru bir cümle de bir çağrıya ve tek yeniden deneme hakkına mal olabilir, sonra uyarı alır.
+- Brief'te "sepet" başka bir anlamda geçiyorsa ("sepette %20 indirim") denetim yapılmaz, yanlış cümle yakalanmaz.
+- "Seçtiğiniz ürünler" gibi "sepet" demeyen bir cümle yakalanmaz.
+
+Kayıtlı raporlardaki metinlerde denendi: bu 4 metni buldu, başka metne takılmadı. Yeniden denemenin metni düzelttiği gerçek Claude ile henüz denenmedi.
 
 ### Prompt injection
 
