@@ -548,3 +548,4 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - **Uygulama tek şirket içindir ve giriş ekranı yoktur.** Adresi açabilen herkes bütün kampanyaları görür ve onaylayabilir. Bu yüzden `docker-compose.yml` adresi yalnızca bu bilgisayara açar (`127.0.0.1`).
 - Silinen kampanya geri getirilemez. Onaylanmış kampanya silinemez.
 - Onaylanmış kampanyanın iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.
+- İlk 56 commit GitHub'da `Matt-Soft` hesabıyla görünür, ama hepsini ben yaptım. Commit emailimdeki hesap numarasını bir rakam eksik yazmışım. Geçmişi yeniden yazmamak için düzeltmedim.
