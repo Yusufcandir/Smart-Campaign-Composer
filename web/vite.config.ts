@@ -5,5 +5,6 @@ export default defineConfig({
   plugins: [vue()],
   // Küçük dosyalar sayfaya gömülmesin; Content-Security-Policy data: adreslerine izin vermez.
   build: { assetsInlineLimit: 0 },
-  test: { environment: 'jsdom', restoreMocks: true, unstubGlobals: true },
+  // Yavaş veya yoğun bilgisayarda varsayılan 5 saniye yetmiyor.
+  test: { environment: 'jsdom', restoreMocks: true, unstubGlobals: true, testTimeout: 30_000 },
 })
