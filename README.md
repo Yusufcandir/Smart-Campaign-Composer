@@ -2,7 +2,27 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini hedef kitleye, SMS ve email içeriğine çeviren; onaydan sonra gönderip durumunu izleyen bir uygulama.
 
-**Bugünkü durum:** Servis iskeleti, veritabanı şeması, sahte kullanıcı verisi ve mock provider hazır. Brief'ten kitle ve mesaj metni üretiliyor; API key varsa Claude ile, yoksa mock LLM ile. Sonuç kampanya olarak kaydediliyor ve önizlemesi okunabiliyor; metin ve kanallar değiştirilebiliyor. Önizlenen versiyon onaylanınca mesajları kuyruğa yazılıyor ve worker onları mock provider'a gönderiyor. **Arayüzde brief yazılıyor, kitle ve metinler üretilirken izleniyor, kayıtlı kampanyanın önizlemesi kendi adresinde açılıyor, metni ve kanalları orada değiştirilip onaylanıyor.** Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+**Bugünkü durum:** Brief'ten hedef kitle, SMS ve email metni üretilir; API key varsa Claude, yoksa hazır örneklerle çalışan mock LLM kullanılır. Pazarlamacı önizlemede metni ve kanalları değiştirir, sonra onaylar. Mesajlar kuyruktan mock provider'a gönderilir ve durumları aynı sayfada izlenir; gerçek SMS veya email gitmez. Tasarım kararları [DECISIONS.md](DECISIONS.md) dosyasında.
+
+### Ekran görüntüleri
+
+28 Aralık 2026'da gerçek Claude ile alınmış, seçilmiş örneklerdir. Başarı oranları [ölçüm bölümündedir](#doğruluk-ölçümü-eval).
+
+**1. Brief:** Pazarlamacı isteğini yazar; altta önceki kampanyalar durumlarıyla listelenir.
+
+![Brief sayfası: "Bütün kullanıcılara yeni sezon ürünlerimizi duyur." yazılı metin kutusu, "Kampanya üret" düğmesi ve kampanya listesi](docs/ekran-goruntuleri/1-brief.png)
+
+**2. Önizleme:** Case'in brief'inden seçilen kitle, kanal başına kişi sayısı ve gidecek metinler onaydan önce görünür.
+
+![Kampanya 23 önizlemesi: İstanbul'daki 436 kişilik kitle, %30 indirimli SMS ve email metni, "Onayla ve 699 mesajı gönder" düğmesi](docs/ekran-goruntuleri/2-onizleme.png)
+
+**3. Gönderim:** Başka bir kampanyada mesajların neredeyse tamamı gitmiş, bir SMS yeniden denenmek üzere bekliyor.
+
+![Kampanya 20 gönderiliyor: 2.197 SMS'in 2.196'sı ve 2.354 email'in tamamı gönderilmiş, 1 SMS yaklaşık 1 dakika sonra yeniden denenecek](docs/ekran-goruntuleri/3-gonderim.png)
+
+**4. Sonuç:** Aynı kampanya bitmiş, bütün mesajlar gönderilmiş.
+
+![Kampanya 20 gönderildi: 2.197 SMS ve 2.354 email'in tamamı gönderilmiş, başarısız veya sonucu belirsiz mesaj yok](docs/ekran-goruntuleri/4-sonuc.png)
 
 ## Kurulum
 
@@ -97,17 +117,19 @@ make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
 - **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, kitle tutarının ilk çıktıda ve gösterilen metinde geçmesi, teklif tutarının SMS'te veya email'de eksik olması, sepetine ürün ekleyenlere giden metinlerde sepetten söz edilmemesi, "kaçırma" veya "kaçırmayın" yazılması, "seni bekliyor" veya "sizi bekliyor" yazılması, SMS sınırı ve ikinci denemeler.
 - **Ölçülmeyen:** Hitap, üslup ve anlam. Metinler rapora yazılır, onları insan okur.
 
-27 Aralık 2026'da `claude-haiku-5-5` ile brief'lerin tamamı dört kez ölçüldü, her brief 5 kez denendi. İlk üç ölçümde 31 brief vardı ve kitle prompt'u aynıydı. Son ölçümde brief sayısı 34'tür ve kitle prompt'u da yenidir (`f6e548814c97`):
+27 ve 28 Aralık 2026'da `claude-haiku-5-5` ile brief'lerin tamamı beş kez ölçüldü, her brief 5 kez denendi. İlk üç ölçümde kitle prompt'u aynıydı, son iki ölçümden önce değişti. Tabloda en yeni ölçüm üsttedir, saatler UTC'dir:
 
-| Metin prompt'u | Kitle effort'u | Doğru sonuç | Gereksiz uyarı | Maliyet | Rapor |
-|---|---|---|---|---|---|
-| Şimdiki (`891538678c7e`) | `high` | 170/170 | 9/115 | 0,19 $ | [23:00](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) |
-| İkinci (`ce9ebca00915`) | `high` | 155/155 | 9/100 | 0,17 $ | [21:19](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
-| İlk (`610e3862f48f`) | `high` | 155/155 | 10/100 | 0,15 $ | [20:14](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) |
-| İlk (`610e3862f48f`) | `medium` | 152/155 | 26/97 | 0,14 $ | [20:29](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
+| Metin prompt'u | Kitle prompt'u | Kitle effort'u | Brief | Doğru sonuç | Gereksiz uyarı | Maliyet | Rapor |
+|---|---|---|---|---|---|---|---|
+| Şimdiki (`5e123cfc07e1`) | Şimdiki (`b5a050e71d53`) | `high` | 38 | 189/190 | 3/129 | 0,22 $ | [28 Aralık 12:33](docs/gercek-claude-denemeleri/20261228-123355-claude-haiku-5-5-high-medium.md) |
+| Üçüncü (`891538678c7e`) | İkinci (`f6e548814c97`) | `high` | 34 | 170/170 | 9/115 | 0,19 $ | [27 Aralık 23:00](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) |
+| İkinci (`ce9ebca00915`) | İlk (`e38dd6ec1058`) | `high` | 31 | 155/155 | 9/100 | 0,17 $ | [27 Aralık 21:19](docs/gercek-claude-denemeleri/20261227-211933-claude-haiku-5-5-high-medium.md) |
+| İlk (`610e3862f48f`) | İlk (`e38dd6ec1058`) | `high` | 31 | 155/155 | 10/100 | 0,15 $ | [27 Aralık 20:14](docs/gercek-claude-denemeleri/20261227-201401-claude-haiku-5-5-high-medium.md) |
+| İlk (`610e3862f48f`) | İlk (`e38dd6ec1058`) | `medium` | 31 | 152/155 | 26/97 | 0,14 $ | [27 Aralık 20:29](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) |
 
-- **Uygulama ilk satırdaki ayarla ve prompt'larla çalışır.** Parantezdeki değer raporda yazan prompt özetidir (hash).
-- **Ara ölçüm:** Metin prompt'unun kitle cümlesi eklenen ilk hali (`cab5c8876bfc`) yalnızca 4 brief ve 10'ar denemeyle [ölçüldü](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md): doğru sonuç 37/40. Kalan 3 deneme `ayni-tutar` brief'inde boşuna durdu. İki prompt bu sonuca göre [düzeltildi](DECISIONS.md#kitle-tutarı); ilk satır düzeltilmiş halleridir.
+- **Uygulama ilk satırdaki ayarla ve prompt'larla çalışır.** Parantezdeki değer raporda yazan prompt özetidir (hash). Bu ölçüm [sepet denetiminden](DECISIONS.md#gereksiz-sepet) önce yapıldı, prompt'lar ondan sonra değişmedi.
+- **Son ölçümde eksik olan 1 deneme yanlış kitle değildir.** `magaza-ilcede` 3'te iki çağrı da tamamlanamadı ve uygulama hata gösterdi. Nedeni raporda yazmıyor.
+- **Ara ölçüm:** Metin prompt'unun kitle cümlesi eklenen ilk hali (`cab5c8876bfc`) yalnızca 4 brief ve 10'ar denemeyle [ölçüldü](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md): doğru sonuç 37/40. Kalan 3 deneme `ayni-tutar` brief'inde boşuna durdu. İki prompt bu sonuca göre [düzeltildi](DECISIONS.md#kitle-tutarı); ikinci satır düzeltilmiş halleridir.
 - **Doğru sonuç metni ölçmez:** çalışması gereken brief'te doğru kitlenin seçildiğini, durması gerekende doğru türle durulduğunu sayar. Metin prompt'unun etkisi ve kalan kusurlar [DECISIONS.md](DECISIONS.md#hitap-ve-kitle-bilgisi) içindedir.
 - **`medium`'daki üç hata** case'in brief'inde çıktı: "gönder" gönderim zamanı sayıldı. Kitle çağrısı bu yüzden `high` kullanır.
 

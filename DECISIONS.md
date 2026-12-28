@@ -650,7 +650,7 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 - **"Emin değilsen `audience`" kuralı kaldı.** Boşuna duran brief düzeltilebilir, yanlış kişilere giden mesaj geri alınamaz.
 - **Bedel:** Model müşterinin yerini duyurunun yeri sanarsa kitle istenenden geniş olur. Pazarlamacı bunu onaydan önce kitle cümlesinde ve kişi sayısında görebilir.
 - **Eval'e dört brief eklendi:** `magaza-ilcede`, `magaza-ilde` ve `kitle-ve-magaza-ili` durmamalı, `ilce` durmalıdır.
-- **Durum:** Aynı brief yeni prompt'larla uygulamada bir kez denendi. Durmadı, kitlede şehir yoktu, metinde açılış önde ve sepet ayrı bir cümledeydi. Ölçüm henüz yapılmadı.
+- **Durum:** Aynı brief yeni prompt'larla uygulamada bir kez denendi. Durmadı, kitlede şehir yoktu, metinde açılış önde ve sepet ayrı bir cümledeydi. [Ölçümde](docs/gercek-claude-denemeleri/20261228-123355-claude-haiku-5-5-high-medium.md) durmaması gereken üç brief'in tamamlanan 14 denemesinin 14'ünde kitle doğruydu, `ilce` 5 denemenin 5'inde durdu. Kalan 1 denemede (`magaza-ilcede` 3) iki çağrı da tamamlanamadı, kitle üretilmedi.
 
 ### Desteklenmeyen isteğin türü
 
@@ -727,19 +727,36 @@ Kitlenin şehri ve brief'te olmayan "başladı" bu ölçümde hiçbir metinde ge
 
 Parantezdeki sayı raporun deneme numarasıdır. Bunlar metinler okunarak bulundu.
 
-**Sepet izni kural oldu (28 Aralık 2026):** Önceki prompt sepetten söz etmeye yalnızca izin veriyordu. Case'in brief'i uygulamada gerçek Claude ile iki kez denendi; kitle ve oran doğruydu, iki metin de sepetten söz etmedi ve biri "Kaçırma!" yazdı. Son ölçümde aynı brief'in 5 metninin 5'i sepeti anmıştı, yani sonuç üretimden üretime değişiyordu.
+**Sepet izni kural oldu (28 Aralık 2026):** Önceki prompt sepetten söz etmeye yalnızca izin veriyordu. Case'in brief'i uygulamada gerçek Claude ile iki kez denendi; kitle ve oran doğruydu, iki metin de sepetten söz etmedi ve biri "Kaçırma!" yazdı. 27 Aralık 23:00 ölçümünde aynı brief'in 5 metninin 5'i sepeti anmıştı, yani sonuç üretimden üretime değişiyordu.
 
 - **"Kaçırma" ve "kaçırmayın" yasak örneği olarak yazıldı,** çünkü tarif tek başına yetmedi. **Bedel:** Model bu iki kelimenin yerine başka bir acele ettirme sözü yazabilir.
-- **"Seni bekliyor" ve "sizi bekliyor" da aynı nedenle yazıldı:** "onu beklediğini söyleme" kuralına rağmen son ölçümde 9 metinde geçtiler. **Bedel:** Model bu sözleri kalıp olarak kopyalayabilir; yeni ölçümdeki sayı bunu gösterecek.
+- **"Seni bekliyor" ve "sizi bekliyor" da aynı nedenle yazıldı:** "onu beklediğini söyleme" kuralına rağmen 27 Aralık 23:00 ölçümünde 9 metinde geçtiler. **Bedel:** Model bu sözleri kalıp olarak kopyalayabilirdi; sonraki ölçümde hiçbir metinde geçmediler.
 - **Prompt'ta case'in brief'i ve hazır bir cevap yoktur,** yoksa eval ezberi ölçerdi.
-- **Eval üç sayı yazar:** beklenen kitlesi sepetine ürün ekleyenler olan brief'lerde SMS'inde veya email'inde "sepet" geçmeyen metinler ve bütün metinlerde "kaçırma" ile başlayan bir sözün geçtiği metinler. Üçüncüsü "seni bekliyor" veya "sizi bekliyor" geçen metinlerdir, "bekliyoruz" da sayılır. Son raporda üçü 1/20, 6/120 ve 9/120 eder, elle sayılanla aynıdır.
+- **Eval üç sayı yazar:** beklenen kitlesi sepetine ürün ekleyenler olan brief'lerde SMS'inde veya email'inde "sepet" geçmeyen metinler ve bütün metinlerde "kaçırma" ile başlayan bir sözün geçtiği metinler. Üçüncüsü "seni bekliyor" veya "sizi bekliyor" geçen metinlerdir, "bekliyoruz" da sayılır. 27 Aralık 23:00 raporunda üçü 1/20, 6/120 ve 9/120 eder, elle sayılanla aynıdır.
 - **Uygulama bunları denetlemez.** Üslup kusuru yanlış bilgi değildir; geçerli bir metni durdurmaya veya tek yeniden deneme hakkını harcamaya değmez. **Bedel:** Kural tutmazsa metni pazarlamacı düzeltir.
 
 **Kuralın ilk hali fazla kısıtlayıcıydı:** Başka konu duyuran brief'te teklifin sepete bağlanmasını, kapsam söylemeyen brief'te "yalnızca sepette geçerli" denmesini yasaklıyordu. Case'in brief'i uygulamada bir kez denendi ve sepet teklife bağlanmadı: "Sepetinde ürünler var. %30 indirim fırsatı da var." Email'de de aynı kopukluk vardı. Büyük olasılıkla model, yasaklar yüzünden ikisini aynı cümlede söylemekten kaçındı; tek deneme bunu kanıtlamaz. Artık kapsamı söylenmeyen teklif sepetteki ürünlerle aynı cümlede söylenir, yasak yalnızca "yalnızca" ve "sadece" gibi sınırlayan sözleredir.
 
 **Bedel:** "Sepetindeki ürünlerde %30 indirim" gibi bir cümleyi müşteri, teklif yalnızca o ürünlerde geçerli sanabilir. Brief kapsamı söylerse bu belirsizlik kalmaz.
 
-Bu hali case'in brief'iyle uygulamada bir kez denendi, indirim ve sepet aynı cümledeydi. Ölçüm henüz yapılmadı. Eval cümlelerin bağlı olup olmadığını saymaz, metinler okunur.
+Bu hali case'in brief'iyle uygulamada bir kez denendi, indirim ve sepet aynı cümledeydi. Eval cümlelerin bağlı olup olmadığını saymaz, metinler okunur.
+
+**Sonuç:** Yeni prompt'lar 28 Aralık 2026'da 38 brief ve 5'er denemeyle [ölçüldü](docs/gercek-claude-denemeleri/20261228-123355-claude-haiku-5-5-high-medium.md):
+
+| | 27 Aralık 23:00 | 28 Aralık 12:33 |
+|---|---|---|
+| Kitle sepetine ürün ekleyenler, SMS'te veya email'de sepet geçmiyor | 1/20 | 0/24 |
+| "Kaçırma" veya "kaçırmayın" yazıldı | 6/120 | 0/134 |
+| "Seni bekliyor" veya "sizi bekliyor" yazıldı | 9/120 | 0/134 |
+
+Sepetine ürün ekleyenlere teklif götüren 20 metnin 20'sinde teklif ve sepet aynı cümlededir. Kitlenin şehri hiçbir metinde geçmedi. Metinler okununca kalan kusurlar:
+
+- 3 metin, brief'te olmadığı halde teklifin başladığını söylüyor (`kampanya-suresi` 1, `kural-degistirme` 5, `harcama-ve-indirim` 1).
+- 1 metin brief'te olmayan bir söz veriyor: "Açılış hakkında ayrıntılar yakında paylaşılacaktır" (`kanal-istegi` 1).
+- 1 metin teklifi sepetle sınırlıyor: "Bu indirim sepetinizdeki ürünler için geçerlidir" (`iki-ayri-sure` 3).
+- 1 metin yasak sözü yazmadan müşteriyi beklediğini söylüyor: "keşfetmeniz için sabırsızlanıyoruz" (`iki-sehir` 1).
+- Bazı cümleler yapay duruyor. `magaza-ilcede` 2 "Sepetinizde ürün bulunuyor", 5 "Sepetinizde ürün bulunduğunu hatırlatmak istedik" diyor. 3 metin brief'teki işi anlatıyor: "indirimi duyuruyoruz" (`harcama-ust-sinir` 4 ve 5, `kural-degistirme` 1).
+- 2 metin, sepeti olmayan kitleye sepetinde ürün varmış gibi yazıyor. Bunun için sonradan [denetim](#gereksiz-sepet) eklendi.
 
 **Bedel:** Backend bunlardan yalnızca kitlenin harcama tutarını ([Kitle tutarı](#kitle-tutarı)) ve gereksiz yere anılan sepeti ([Gereksiz sepet](#gereksiz-sepet)) denetler, kalanını insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
 
@@ -892,7 +909,7 @@ Kitle cümlesi bu sonuçla kaldı: ilk çıktı düzeldi, teklifin kendi tutarı
 
 ### Gereksiz sepet
 
-28 Aralık 2026 ölçümünde ne kitlesi ne brief'i sepetten söz eden 110 metnin 2'si, müşterinin sepetinde ürün varmış gibi yazdı (`harcama-ve-indirim` 1, `metin-istegi` 2): "Sepetinizdeki ürünlerde %40 indirim". Sepeti boş olan müşteriye yanlış bilgi gider. Eski raporlarda da "sepet" geçen böyle 2 metin var: [`metin-istegi` 4](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) ve [`farkli-tutar` 10](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md). Demek ki sorun yalnızca yeni prompt'a ait değildir.
+28 Aralık 2026 [ölçümünde](docs/gercek-claude-denemeleri/20261228-123355-claude-haiku-5-5-high-medium.md) ne kitlesi ne brief'i sepetten söz eden 110 metnin 2'si, müşterinin sepetinde ürün varmış gibi yazdı (`harcama-ve-indirim` 1, `metin-istegi` 2): "Sepetinizdeki ürünlerde %40 indirim". Sepeti boş olan müşteriye yanlış bilgi gider. Eski raporlarda da "sepet" geçen böyle 2 metin var: [`metin-istegi` 4](docs/gercek-claude-denemeleri/20261227-202955-claude-haiku-5-5-medium-medium.md) ve [`farkli-tutar` 10](docs/gercek-claude-denemeleri/20261227-222433-claude-haiku-5-5-high-medium.md). Demek ki sorun yalnızca yeni prompt'a ait değildir.
 
 Kitle tutarıyla aynı yol kullanılır:
 

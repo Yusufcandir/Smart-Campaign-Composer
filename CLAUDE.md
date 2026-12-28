@@ -33,6 +33,7 @@ Neyin çalıştığı ve kurulum: `README.md`. Neden böyle yapıldığı: `DECI
 - `internal/metrics`: sabit etiketli sayaçlar ve `GET /metrics` cevabı; sayaçlar sayıldıkları pakettedir
 - `internal/service`: ortak health check, HTTP sunucusu ve kapanma
 - `docs/gercek-claude-denemeleri`: gerçek Claude denemelerinin ham çıktıları ve saklanan eval raporları; kanıttır, değiştirilmez
+- `docs/ekran-goruntuleri`: README'nin başındaki dört ekran görüntüsü, sırayla
 - `docker-compose.yml`: uygulama; `docker-compose.test.yml`: testler; `docker-compose.eval.yml`: eval
 
 ## Kurallar
