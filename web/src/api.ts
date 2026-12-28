@@ -94,7 +94,7 @@ export async function getCampaign(id: string): Promise<{ campaign: Campaign } | 
   if (!/^\d+$/.test(id)) return { error: 'Adresteki kampanya numarası geçersiz. Numara yalnızca rakamlardan oluşur.', retry: false }
   try {
     const response = await fetch(`/api/campaigns/${id}`, { signal: AbortSignal.timeout(10_000) })
-    if (response.status === 404) return { error: 'Bu numarayla bir kampanya yok. Adresi kontrol edin.', retry: false }
+    if (response.status === 404) return { error: 'Bu numarayla bir kampanya yok. Silinmiş olabilir veya adres yanlıştır.', retry: false }
     if (!response.ok) return { error: `Sunucuda bir hata oluştu (HTTP ${response.status}), kampanya okunamadı.`, retry: true }
     const campaign: Campaign = await response.json()
     if (!campaign.version) throw new Error('version yok')
@@ -164,6 +164,13 @@ export interface RequestError {
   blockers?: string[] // not_approvable: onayı engelleyen nedenler
 }
 
+const unanswered: RequestError = { code: 'unknown', message: 'Sunucudan cevap gelmedi.' }
+
+async function refused(response: Response): Promise<RequestError> {
+  const error = await response.json().catch(() => null) // 403 JSON değildir
+  return error?.code ? error : { code: 'http', message: `Sunucu isteği kabul etmedi (HTTP ${response.status}).` }
+}
+
 // post cevabı döner. key başarılı cevapta mutlaka bulunan alandır; yoksa cevap gelmemiş sayılır.
 async function post<T extends object>(url: string, body: object, key: keyof T & string): Promise<T | RequestError> {
   try {
@@ -173,15 +180,22 @@ async function post<T extends object>(url: string, body: object, key: keyof T & 
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     })
-    if (!response.ok) {
-      const error = await response.json().catch(() => null) // 403 JSON değildir
-      return error?.code ? error : { code: 'http', message: `Sunucu isteği kabul etmedi (HTTP ${response.status}).` }
-    }
+    if (!response.ok) return await refused(response)
     const answer: T = await response.json()
     if (!answer[key]) throw new Error(`${key} yok`)
     return answer
   } catch {
-    return { code: 'unknown', message: 'Sunucudan cevap gelmedi.' }
+    return unanswered
+  }
+}
+
+// deleteCampaign silindiyse undefined, silinmediyse nedenini döner.
+export async function deleteCampaign(id: string): Promise<RequestError | undefined> {
+  try {
+    const response = await fetch(`/api/campaigns/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) return await refused(response)
+  } catch {
+    return unanswered
   }
 }
 

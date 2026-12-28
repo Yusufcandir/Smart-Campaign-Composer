@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { approveVersion, getCampaign, saveVersion, type Audience, type Campaign, type Edit, type Texts } from './api'
+import { approveVersion, deleteCampaign, getCampaign, saveVersion, type Audience, type Campaign, type Edit, type Texts } from './api'
 import AudienceSummary from './AudienceSummary.vue'
 import type { Generated } from './BriefForm.vue'
 import ConflictView from './ConflictView.vue'
@@ -10,7 +10,7 @@ import SendingPanel from './SendingPanel.vue'
 
 // generated yalnızca kampanya bu sekmede üretildiyse vardır; sayfa yenilenince kaybolur.
 const props = defineProps<{ id: string; generated?: Generated }>()
-defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: [] }>()
 
 const title = ref<HTMLElement>()
 const campaign = ref<Campaign>()
@@ -18,6 +18,8 @@ const loading = ref(false)
 const failure = ref('')
 const canRetry = ref(false)
 const kind = ref('first') // iki kanal için tek örnek seçimi
+const deleted = ref(false)
+const fresh = computed(() => (deleted.value ? undefined : props.generated)) // silinen kampanyanın metni gösterilmez
 
 async function load() {
   if (loading.value) return
@@ -28,7 +30,8 @@ async function load() {
     campaign.value = result.campaign
     if (failure.value) title.value?.focus() // basılan düğme kayboldu, klavye buradan sürer
     failure.value = ''
-  } else {
+  } else if (props.generated && !result.retry) showDeleted() // yeni üretilen kampanya ancak silindiyse bulunmaz
+  else {
     failure.value = result.error
     canRetry.value = result.retry
   }
@@ -37,6 +40,19 @@ onMounted(() => {
   title.value?.focus() // ekran okuyucu sonucu duyurur, klavye buradan sürer
   load()
 })
+
+// showDeleted kampanya sunucuda artık yoksa çağrılır. Düzenlenen metin kopyalanabilsin diye ekranda kalır.
+function showDeleted() {
+  if (draft.value) {
+    saveError.value = 'Kampanya silinmiş, değişikliğiniz kaydedilemedi. Metin size gerekiyorsa kopyalayın, sonra "Brief\'e dön" ile yeni bir kampanya üretin.'
+    return
+  }
+  deleted.value = true
+  campaign.value = undefined
+  canRetry.value = false
+  failure.value = 'Bu kampanya silinmiş. Onaylanmadığı için mesaj gönderilmedi. "Brief\'e dön" ile yeni bir kampanya üretebilirsiniz.'
+  title.value?.focus() // basılan düğme kayboldu
+}
 
 const preview = computed(() => campaign.value?.preview)
 
@@ -52,6 +68,7 @@ const errors = ref<Record<string, string>>({})
 const message = ref('')
 const editButton = ref<HTMLButtonElement>()
 const approving = ref(false)
+const deleting = ref(false) // saving ile birlikte açılır, bütün işlemler durur
 // refusal sunucunun onayı reddetme nedenidir; recipients yalnızca kitle değiştiyse vardır.
 const refusal = ref<{ blockers: string[]; recipients?: number }>()
 watch(campaign, () => (refusal.value = undefined), { flush: 'sync' }) // yeni okunan kampanya kendi engellerini taşır
@@ -108,6 +125,7 @@ async function save(request: Edit, done: string) {
   const result = await saveVersion(props.id, base, request)
   if (!('code' in result)) await show(result, done)
   else if (['unknown', 'stale_version', 'already_approved'].includes(result.code)) await reconcile(request, base, result.message, done)
+  else if (result.code === 'not_found') showDeleted()
   else {
     saveError.value = result.message
     errors.value = result.fields ?? {}
@@ -120,6 +138,7 @@ async function save(request: Edit, done: string) {
 async function reconcile(request: Edit, base: number, reason: string, done: string) {
   const result = await getCampaign(props.id)
   if (!('campaign' in result)) {
+    if (!result.retry) return showDeleted()
     saveError.value = `${reason} Son hâli de okunamadı, değişikliğin kaydedilip kaydedilmediği bilinmiyor. Yeniden deneyin.`
     return
   }
@@ -176,6 +195,7 @@ const recipientsNow = computed(() => refusal.value?.recipients ?? (preview.value
 // Boşsa ekrandaki versiyon onaylanabilir.
 const approveNote = computed(() => {
   if (conflict.value) return 'Onaylamak için önce hangi metinle devam edeceğinizi seçin.'
+  if (deleting.value) return 'Kampanya silinirken onaylanamaz.'
   if (saving.value) return pending.value ? 'Kanal kaydedilirken onaylanamaz.' : 'Kaydedilirken onaylanamaz.'
   if (draft.value) return 'Metin düzenlenirken onaylanamaz. Önce kaydedin veya vazgeçin.'
   return blockers.value.length || !preview.value?.approvable ? 'Bu hâliyle onaylanamaz, nedeni yukarıda yazıyor.' : ''
@@ -198,6 +218,7 @@ async function approve() {
     refusal.value = { blockers: answer.blockers ?? [changed], recipients: answer.recipients }
     focus('blockers')
   } else if (['unknown', 'stale_version', 'already_approved'].includes(answer.code)) await settle(shown.version.id, answer.code)
+  else if (answer.code === 'not_found') showDeleted()
   else saveError.value = answer.message
   approving.value = false
 }
@@ -206,6 +227,7 @@ async function approve() {
 async function settle(version: number, code: string) {
   const result = await getCampaign(props.id)
   if (!('campaign' in result)) {
+    if (!result.retry) return showDeleted()
     saveError.value = {
       stale_version: 'Kampanyanın daha yeni bir versiyonu var ama okunamadı. Onay yapılmadı, yeniden deneyin.',
       already_approved: 'Kampanya başka bir versiyonla onaylanmış ama okunamadı. Sayfayı yenileyin.',
@@ -224,9 +246,38 @@ async function settle(version: number, code: string) {
   }
 }
 
+async function remove() {
+  if (saving.value || approving.value) return
+  if (!confirm(`Kampanya ${props.id} bütün versiyonlarıyla silinecek. Bu işlem geri alınamaz. Silinsin mi?`)) return
+  saving.value = deleting.value = true
+  saveError.value = message.value = ''
+  const error = await deleteCampaign(props.id)
+  if (!error) emit('back')
+  else if (error.code === 'not_found') showDeleted()
+  else if (['unknown', 'already_approved'].includes(error.code)) await checkDeleted(error.code)
+  else saveError.value = `Kampanya silinmedi. ${error.message}`
+  saving.value = deleting.value = false
+}
+
+// checkDeleted silmenin sonucunu kampanyayı okuyarak bulur. Silmeyi kendiliğinden yeniden göndermez.
+async function checkDeleted(code: string) {
+  const result = await getCampaign(props.id)
+  if ('campaign' in result) {
+    if (result.campaign.approved) return show(result.campaign, 'Kampanya bu sırada onaylanmış, silinmedi. Onaylanan versiyon ve gönderim durumu gösteriliyor.')
+    campaign.value = result.campaign
+    saveError.value = 'Sunucudan cevap gelmedi, kampanya henüz silinmemiş görünüyor. Yeniden deneyin.'
+  } else if (!result.retry) emit('back') // silinmiş, yalnızca cevabı gelmemiş
+  else {
+    saveError.value =
+      code === 'already_approved'
+        ? 'Kampanya bu sırada onaylanmış, silinmedi. Son hâli okunamadı, sayfayı yenileyin.'
+        : 'Sunucudan cevap gelmedi, kampanyanın silinip silinmediği bilinmiyor. Yeniden silebilirsiniz.'
+  }
+}
+
 const audience = computed<Audience | undefined>(() => {
   const c = campaign.value
-  if (!c) return props.generated?.audience
+  if (!c) return fresh.value?.audience
   const p = c.preview
   return {
     description: c.version.audience,
@@ -251,7 +302,7 @@ const example = computed(() => ({ sms: pick('sms'), email: pick('email') }))
 
 // Önizleme varsa seçilen örnek; düzenlenirken yazılan metin; yoksa (kanal kapalı, onaylanmış, alıcısız) şablon görünür.
 const texts = computed<Texts | undefined>(() => {
-  if (!campaign.value) return props.generated?.content
+  if (!campaign.value) return fresh.value?.content
   if (draft.value) return draft.value
   const saved = savedTexts(campaign.value.version)
   return {
@@ -262,7 +313,7 @@ const texts = computed<Texts | undefined>(() => {
 })
 
 const closed = computed(() => campaign.value && { sms: !campaign.value.version.sms.enabled, email: !campaign.value.version.email.enabled })
-const warnings = computed(() => (campaign.value ? preview.value?.warnings : props.generated?.content.warnings))
+const warnings = computed(() => (campaign.value ? preview.value?.warnings : fresh.value?.content.warnings))
 
 const sending = ref<InstanceType<typeof SendingPanel>>() // yalnızca onaydan sonra vardır
 const state = computed(() => {
@@ -302,20 +353,21 @@ const count = (n: number) => n.toLocaleString('tr-TR')
         <p><a href="/" @click.exact.prevent="$emit('back')">Brief'e dön</a></p>
         <div class="title">
           <!-- Odak buraya gelince ekran okuyucu üretilen kampanyanın kaydedildiğini de okur. -->
-          <h2 ref="title" tabindex="-1" :aria-describedby="generated && 'saved'">Kampanya {{ id }}</h2>
-          <span v-if="generated" id="saved" hidden>Kaydedildi</span>
+          <h2 ref="title" tabindex="-1" :aria-describedby="fresh && 'saved'">Kampanya {{ id }}</h2>
+          <span v-if="fresh" id="saved" hidden>Kaydedildi</span>
           <span v-if="state" class="tag" :class="{ good: ['Onaylandı', 'Gönderildi'].includes(state), warn: state === 'Bitti', bad: state === 'Onaylanamaz' }">{{ state }}</span>
           <p role="status" class="muted">{{ loading ? 'Önizleme yükleniyor…' : '' }}</p>
           <button v-if="preview && !draft" ref="editButton" type="button" class="secondary" :aria-disabled="saving || approving" @click="edit">Düzenle</button>
+          <button v-if="preview && !draft" type="button" class="secondary" :aria-disabled="saving || approving" @click="remove">{{ deleting ? 'Siliniyor…' : 'Kampanyayı sil' }}</button>
         </div>
         <div role="alert">
           <div v-if="failure" class="notice error">
             <p>{{ failure }}</p>
-            <button v-if="canRetry || generated" type="button" :aria-disabled="loading" @click="load">Önizlemeyi yeniden yükle</button>
+            <button v-if="canRetry || fresh" type="button" :aria-disabled="loading" @click="load">Önizlemeyi yeniden yükle</button>
           </div>
         </div>
-        <p v-if="campaign || generated" class="brief">{{ campaign?.brief ?? generated?.brief }}</p>
-        <p v-if="generated?.rewritten">{{ generated.rewritten }} Metin bu yüzden bir kez yeniden yazıldı.</p>
+        <p v-if="campaign || fresh" class="brief">{{ campaign?.brief ?? fresh?.brief }}</p>
+        <p v-if="fresh?.rewritten">{{ fresh.rewritten }} Metin bu yüzden bir kez yeniden yazıldı.</p>
       </div>
 
       <!-- Panelde değil: dar ekranda onay çubuğu her yerde durur, uyarı ondan önce görülmelidir. -->
@@ -373,7 +425,7 @@ const count = (n: number) => n.toLocaleString('tr-TR')
       </section>
     </div>
 
-    <div v-if="campaign || generated" class="panel">
+    <div v-if="campaign || fresh" class="panel">
       <!-- Çakışmada yoktur: kişi sayıları eski versiyonundur. -->
       <div v-if="!conflict && audience" class="about">
         <SendingPanel v-if="campaign?.approved" :id="id" ref="sending" :approval="campaign.approved" />

@@ -70,7 +70,7 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, page *page, client llm.Clie
 		return append(stored, generate.Calls, llm.Tokens), err
 	})
 	return routes(page, service.Health(pool.Ping), numbers, config(client, model), generate.Handler(ctx, generator),
-		campaign.List(pool), campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Status(pool))
+		campaign.List(pool), campaign.Get(pool), campaign.Edit(pool), campaign.Approve(pool), campaign.Delete(pool), campaign.Status(pool))
 }
 
 // newLLM key varsa Claude'u, yoksa mock'u seçer. Seçim yalnızca burada yapılır; key
@@ -105,7 +105,7 @@ func config(client llm.Client, model string) http.HandlerFunc {
 
 // routes başka sitelerin tarayıcı üzerinden istek atmasını engeller. Giriş ekranı
 // olmadığı için yoksa açık bir sayfa, pazarlamacının haberi olmadan token harcatabilirdi.
-func routes(page *page, health, metrics, config, generate, listCampaigns, getCampaign, editCampaign, approveCampaign, campaignStatus http.HandlerFunc) http.Handler {
+func routes(page *page, health, metrics, config, generate, listCampaigns, getCampaign, editCampaign, approveCampaign, deleteCampaign, campaignStatus http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	page.register(mux)
 	mux.HandleFunc("GET /healthz", health)
@@ -116,6 +116,7 @@ func routes(page *page, health, metrics, config, generate, listCampaigns, getCam
 	mux.HandleFunc("GET /api/campaigns/{id}", getCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/versions", editCampaign)
 	mux.HandleFunc("POST /api/campaigns/{id}/approve", approveCampaign)
+	mux.HandleFunc("DELETE /api/campaigns/{id}", deleteCampaign)
 	mux.HandleFunc("GET /api/campaigns/{id}/status", campaignStatus)
 	return http.NewCrossOriginProtection().Handler(mux)
 }

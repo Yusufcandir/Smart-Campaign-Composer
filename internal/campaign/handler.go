@@ -79,6 +79,9 @@ func read(ctx context.Context, pool *pgxpool.Pool, id int64) (*campaignResponse,
 		return nil, err
 	}
 	v, err := latest(ctx, pool, id)
+	if errors.Is(err, pgx.ErrNoRows) { // iki sorgunun arasında silindi
+		return nil, errNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

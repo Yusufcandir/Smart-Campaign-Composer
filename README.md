@@ -163,6 +163,8 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - Gönderim sürerken sayılar, son cevaptan 1 saniye sonra yeniden sorulur. Bağlantı koparsa son sayılar ve saati kalır, 2, 5 ve 10 saniye arayla yeniden denenir. Sekme arka plandayken sorulmaz, gönderim worker'da sürer.
 - Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.
 - Onayın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve sonucu yazar.
+- "Kampanyayı sil" düğmesi yalnızca onaylanmamış kampanyada, metin düzenlenmiyorken görünür. Geri alınamayacağını söyleyip onay ister, silince brief sayfasına döner. Kampanya bu sırada onaylandıysa silinmediği yazar ve onaylanan versiyon gösterilir.
+- Açık duran kampanya başka yerde silindiyse silme, onay veya kayıt denenince bu yazar. Düzenlenen metin kopyalanabilsin diye ekranda kalır.
 - Metin üretilirken yeniden yazıldıysa sonuçta bu ve ilk metindeki sorun yazar. İkinci metinde de sorun varsa ayrıca uyarı görünür. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
 - Bağlantı koparsa veya sunucudan 90 saniye hiç olay gelmezse hata görünür, brief kutuda kalır.
@@ -281,6 +283,23 @@ Aynı istek tekrarlanırsa aynı cevap döner, mesajlar ikinci kez yazılmaz. 40
 | 409 | `audience_changed` | Kitle önizlemeden sonra değişmiş. `recipients` bugünkü kişi sayısıdır; önizleme yenilenip yeni versiyon onaylanır |
 | 409 | `already_approved` | Kampanya başka bir versiyonla onaylanmış |
 | 422 | `not_approvable` | Metin sınırı aşıyor veya ulaşılabilen kimse yok. Nedenler `blockers` içindedir |
+
+### Silme
+
+Onaylanmamış kampanya bütün versiyonlarıyla kalıcı olarak silinir:
+
+```sh
+curl -X DELETE http://localhost:8080/api/campaigns/1
+```
+
+Başarılı istek 204 ile boş cevap döner. Hatalar:
+
+| Durum | `code` | Neden |
+|---|---|---|
+| 404 | `not_found` | Kampanya yok veya zaten silinmiş |
+| 409 | `already_approved` | Kampanya onaylanmış; gönderim kaydı ona bağlı olduğu için silinmez |
+
+Silinen kampanyaya aynı anda gelen onay veya düzenleme 404 alır, hiçbir şey yazmaz.
 
 ### Gönderim
 
@@ -494,4 +513,5 @@ Aşağıdakiler onaylanan tasarımın sınırlarıdır.
 - Metin hazırken veritabanı hatası olursa kampanya kaydedilmez ve metin kaybolur, yeniden üretmek gerekir.
 - Yalnızca son 5 kampanya listelenir; daha eskisini açmak için numarası bilinmelidir.
 - **Uygulama tek şirket içindir ve giriş ekranı yoktur.** Adresi açabilen herkes bütün kampanyaları görür ve onaylayabilir. Bu yüzden `docker-compose.yml` adresi yalnızca bu bilgisayara açar (`127.0.0.1`).
-- Kampanya iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.
+- Silinen kampanya geri getirilemez. Onaylanmış kampanya silinemez.
+- Onaylanmış kampanyanın iptali, elle yeniden gönderme ve case'teki bonus özellikler kapsam dışıdır.

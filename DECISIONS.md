@@ -385,6 +385,24 @@ Tek READ COMMITTED transaction:
 
 3.000 kullanıcının 8'inin telefonu da email'i de yoktur. Tekrar gelen onay 5 ms sürer. Kitle yüz binlere çıkarsa mesajları arka planda yazmak gerekir.
 
+### Silme
+
+`DELETE /api/campaigns/{id}` onaylanmamış kampanyayı ve bütün versiyonlarını tek transaction'da siler, 204 döner. Onaylanmış kampanya silinmez, 409 döner: gönderim kaydı ve aynı kişiye ikinci mesajı önleyen `messages` satırları ona bağlıdır.
+
+Silme de kampanya satırını kilitler, önce gelen kazanır:
+
+| Önce | Sonra gelen |
+|---|---|
+| Silme | Onay veya düzenleme 404 alır, mesaj veya versiyon yazılmaz |
+| Onay | Silme 409 alır |
+| Düzenleme | Silme yeni yazılan versiyonu da siler |
+
+`GET` kilit almaz; iki sorgusunun arasında silinen kampanya için 500 değil 404 döner. Kodda hata olsa bile veritabanı, mesajı olan versiyonun ve versiyonu kalan kampanyanın silinmesini reddeder. Şema bu yüzden değişmedi, `ON DELETE CASCADE` yoktur.
+
+**Alternatif:** Satırı silmeyip silindi diye işaretlemek. Geri alınabilirdi, ama kampanya okuyan her sorgu işarete bakmak zorunda kalırdı ve kimsenin istemediği taslaklar birikirdi.
+
+**Bedel:** Geri alınamaz. İstek versiyon taşımaz: kampanya başka sekmede düzenlendiyse görülmeyen versiyonu da silinir.
+
 ### Onaydan sonra önizleme
 
 Onaylanan kampanyada `preview` `null` olur, yerine `approved` gelir.
@@ -903,7 +921,7 @@ Kanal gövdede değil adrestedir (`/messages/sms`, `/messages/email`). İstek g�
 
 ## 17. Arayüz
 
-**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, gönderim ekranı, son kampanyalar, tip kontrolü ve testlerdir.
+**Durum:** Çalışan kısım; sayfanın servis edilmesi, brief formu, üretimin izlenmesi, kampanya önizlemesi, metin düzenleme, kanal kutuları, onay, silme, gönderim ekranı, son kampanyalar, tip kontrolü ve testlerdir.
 
 ### Model bilgisi: `GET /api/config`
 
@@ -1017,13 +1035,13 @@ Pazarlamacı sayfayı her gün kullanır, baktığı şey alıcının göreceği
 
 | Durum | Görünen | Yeniden yükleme düğmesi |
 |---|---|---|
-| Kampanya yok (404) | Bu numarayla bir kampanya yok | Yok, sonuç değişmez |
+| Kampanya yok (404) | Bu numarayla bir kampanya yok, silinmiş olabilir veya adres yanlıştır | Yok, sonuç değişmez |
 | Numara rakam değil | Numara geçersiz; istek gönderilmez | Yok |
 | Sunucu hatası | Sunucuda bir hata oluştu, HTTP kodu | Var |
 | 10 saniye cevap yok | Sunucu 10 saniye içinde cevap vermedi | Var |
 | Bağlantı yok veya cevap bozuk | Sunucudan cevap alınamadı | Var |
 
-Üretimden hemen sonra düğme her hatada vardır ve son metin ekranda kalır. Sınır 10 saniyedir, çünkü bu istek Claude'u beklemez, yalnızca kitleyi okur.
+Üretimden hemen sonra düğme her hatada vardır ve son metin ekranda kalır; yalnızca kampanya silindiyse ikisi de kalkar. Sınır 10 saniyedir, çünkü bu istek Claude'u beklemez, yalnızca kitleyi okur.
 
 **Geç gelen cevap:** Her kampanyanın ekranı ayrı kurulur. Başka kampanyaya geçilince eski ekran silinir, geç gelen cevabı yeni ekrana yazamaz.
 
@@ -1078,9 +1096,26 @@ Mesaj sayısı düğmenin üstünde yazar, gönderimin geri alınamayacağı yan
 
 **Bedel:** Yanlış basış geri alınamaz.
 
+### Silmede soru sorulur
+
+"Kampanyayı sil" başlıkta "Düzenle"nin yanındadır ve tarayıcının onay penceresini açar; kaydedilmemiş değişiklikte de aynı pencere kullanılır. Onaylanamayan taslak da silinebilir. Metin düzenlenirken ve onaydan sonra düğme yoktur.
+
+**Neden onayda soru yok da silmede var:** Onay düğmesinin üstünde mesaj sayısı, yanında geri alınamayacağı yazar. Silme düğmesi başlıkta, sık kullanılan "Düzenle"nin yanındadır ve sonucunu söyleyen bir not taşımaz.
+
+| Silmenin cevabı | Görünen |
+|---|---|
+| Silindi | Brief sayfası |
+| `already_approved` | Onaylanan versiyon, gönderim durumu ve silinmediği |
+| `not_found` | Kampanyanın silinmiş olduğu ve yeni kampanyaya nasıl geçileceği; metin ve düğmeler kalkar |
+| 10 saniye cevap yok | Kampanya yeniden okunur: yoksa brief sayfası, duruyorsa yeniden deneme, okunamazsa sonucun bilinmediği |
+
+Silinmiş kampanyada onay ve kanal kutusu da aynı `not_found` ekranını açar. **Düzenlenen metin** ise ekranda kalır ve kopyalanması önerilir, çünkü başka yerde kaydı yoktur.
+
+**Alternatif:** Kendi onay penceremiz. Görünüşü sayfaya uyardı, ama klavye odağı ve ekran okuyucu davranışı elle yazılırdı. **Bedel:** Pencerenin düğmeleri tarayıcının dilindedir.
+
 ### Onay düğmesi ne zaman kapalıdır
 
-Onay engeli varken, metin düzenlenirken, kanal veya kitle kaydedilirken ve çakışma ekranında onay verilemez. Düğme görünür kalır, nedeni altında yazar ve sayı göstermez, çünkü o sayıda mesaj gitmeyecektir. Klavyeyle ulaşılabilir, ekran okuyucu nedeni okur. Onay sürerken düzenleme ve kanal kutuları kapalıdır.
+Onay engeli varken, metin düzenlenirken, kanal veya kitle kaydedilirken, kampanya silinirken ve çakışma ekranında onay verilemez. Düğme görünür kalır, nedeni altında yazar ve sayı göstermez, çünkü o sayıda mesaj gitmeyecektir. Klavyeyle ulaşılabilir, ekran okuyucu nedeni okur. Onay sürerken düzenleme ve kanal kutuları kapalıdır.
 
 **Alternatif:** Düğmeyi gizlemek. Pazarlamacı neden onaylayamadığını anlamazdı.
 

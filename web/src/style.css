@@ -206,6 +206,10 @@ h3:focus-visible {
   margin-left: auto;
 }
 
+.title button + button {
+  margin-left: 0;
+}
+
 /* Yükleme yazısı düğmeyle aynı boydadır; önizleme gelince mesajlar yerinden oynamaz. */
 .title [role='status']:not(:empty) {
   padding-block: var(--space-s);

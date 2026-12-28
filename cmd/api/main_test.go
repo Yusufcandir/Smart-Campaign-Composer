@@ -63,7 +63,7 @@ func TestConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			routes(&page{}, none, none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none, none, none).
+			routes(&page{}, none, none, config(newLLM(tt.key, tt.llmModel)), none, none, none, none, none, none, none).
 				ServeHTTP(rec, httptest.NewRequest("GET", "/api/config", nil))
 			var got map[string]any // bilinmeyen bir alan eklenirse de görülsün
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
@@ -105,6 +105,8 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		{"düzenleme", "POST", "/api/campaigns/1/versions", nil, 200},
 		{"başka siteden onay", "POST", "/api/campaigns/1/approve", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
 		{"onay", "POST", "/api/campaigns/1/approve", nil, 200},
+		{"başka siteden silme", "DELETE", "/api/campaigns/1", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
+		{"silme", "DELETE", "/api/campaigns/1", nil, 200},
 		{"ayar okuma", "GET", "/api/config", nil, 200},
 		{"kampanya listesi", "GET", "/api/campaigns", nil, 200},
 		{"kampanya okuma", "GET", "/api/campaigns/1", nil, 200},
@@ -114,7 +116,7 @@ func TestOtherSitesCannotGenerate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			generated := false
 			handler := routes(&page{}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) { generated = true },
-				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
+				func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {}, func(http.ResponseWriter, *http.Request) {})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			for name, value := range tt.header {
 				req.Header.Set(name, value)
