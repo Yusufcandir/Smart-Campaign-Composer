@@ -251,27 +251,35 @@ async function remove() {
   if (!confirm(`Kampanya ${props.id} bütün versiyonlarıyla silinecek. Bu işlem geri alınamaz. Silinsin mi?`)) return
   saving.value = deleting.value = true
   saveError.value = message.value = ''
-  const error = await deleteCampaign(props.id)
+  const shown = campaign.value!.version.id
+  const error = await deleteCampaign(props.id, shown)
   if (!error) emit('back')
   else if (error.code === 'not_found') showDeleted()
-  else if (['unknown', 'already_approved'].includes(error.code)) await checkDeleted(error.code)
+  else if (['unknown', 'stale_version', 'already_approved'].includes(error.code)) await checkDeleted(shown, error.code)
   else saveError.value = `Kampanya silinmedi. ${error.message}`
   saving.value = deleting.value = false
 }
 
 // checkDeleted silmenin sonucunu kampanyayı okuyarak bulur. Silmeyi kendiliğinden yeniden göndermez.
-async function checkDeleted(code: string) {
+async function checkDeleted(version: number, code: string) {
   const result = await getCampaign(props.id)
   if ('campaign' in result) {
     if (result.campaign.approved) return show(result.campaign, 'Kampanya bu sırada onaylanmış, silinmedi. Onaylanan versiyon ve gönderim durumu gösteriliyor.')
     campaign.value = result.campaign
-    saveError.value = 'Sunucudan cevap gelmedi, kampanya henüz silinmemiş görünüyor. Yeniden deneyin.'
-  } else if (!result.retry) emit('back') // silinmiş, yalnızca cevabı gelmemiş
-  else {
+    if (result.campaign.version.id === version) saveError.value = 'Sunucudan cevap gelmedi, kampanya henüz silinmemiş görünüyor. Yeniden deneyin.'
+    else {
+      saveError.value = 'Kampanya başka bir yerde değiştirilmiş, silinmedi. Son versiyon gösteriliyor. Yine de silmek istiyorsanız kontrol edip yeniden silin.'
+      title.value?.focus() // düğmede kalsaydı ikinci Enter görülmemiş versiyonu silmeye başlardı
+    }
+  } else if (!result.retry) {
+    if (code === 'unknown') emit('back') // silinmiş, yalnızca cevabı gelmemiş
+    else showDeleted()
+  } else {
     saveError.value =
-      code === 'already_approved'
-        ? 'Kampanya bu sırada onaylanmış, silinmedi. Son hâli okunamadı, sayfayı yenileyin.'
-        : 'Sunucudan cevap gelmedi, kampanyanın silinip silinmediği bilinmiyor. Yeniden silebilirsiniz.'
+      {
+        stale_version: 'Kampanya başka bir yerde değiştirilmiş, silinmedi. Son versiyon okunamadı, sayfayı yenileyin.',
+        already_approved: 'Kampanya bu sırada onaylanmış, silinmedi. Son hâli okunamadı, sayfayı yenileyin.',
+      }[code] ?? 'Sunucudan cevap gelmedi, kampanyanın silinip silinmediği bilinmiyor. Yeniden silebilirsiniz.'
   }
 }
 

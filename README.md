@@ -163,7 +163,7 @@ Go servisleri tek imajı paylaşır. Arayüz (`web/`, Vue ve TypeScript) imaj ku
 - Gönderim sürerken sayılar, son cevaptan 1 saniye sonra yeniden sorulur. Bağlantı koparsa son sayılar ve saati kalır, 2, 5 ve 10 saniye arayla yeniden denenir. Sekme arka plandayken sorulmaz, gönderim worker'da sürer.
 - Onaydan önce kampanya başka yerde değiştiyse son versiyon gösterilir. Kitle değiştiyse eski ve yeni kişi sayısı ile "Kitleyi yenile" düğmesi çıkar. İkisinde de onay kendiliğinden gönderilmez, düğmeye yeniden basılır.
 - Onayın cevabı 10 saniye içinde gelmezse sayfa kampanyayı yeniden okur ve sonucu yazar.
-- "Kampanyayı sil" düğmesi yalnızca onaylanmamış kampanyada, metin düzenlenmiyorken görünür. Geri alınamayacağını söyleyip onay ister, silince brief sayfasına döner. Kampanya bu sırada onaylandıysa silinmediği yazar ve onaylanan versiyon gösterilir.
+- "Kampanyayı sil" düğmesi yalnızca onaylanmamış kampanyada, metin düzenlenmiyorken görünür. Geri alınamayacağını söyleyip onay ister, silince brief sayfasına döner. Kampanya bu sırada başka yerde değiştirildiyse veya onaylandıysa silinmez; bu yazar ve son versiyon gösterilir.
 - Açık duran kampanya başka yerde silindiyse silme, onay veya kayıt denenince bu yazar. Düzenlenen metin kopyalanabilsin diye ekranda kalır.
 - Metin üretilirken yeniden yazıldıysa sonuçta bu ve ilk metindeki sorun yazar. İkinci metinde de sorun varsa ayrıca uyarı görünür. Sebep kaydedilmez, sayfa yenilenince kaybolur.
 - Yazılan brief aynı sekmede sayfa yenilense de kalır, üretim kendiliğinden başlamaz. Üretim sürerken sayfa yenilenir veya kapatılırsa üretim durur.
@@ -286,17 +286,19 @@ Aynı istek tekrarlanırsa aynı cevap döner, mesajlar ikinci kez yazılmaz. 40
 
 ### Silme
 
-Onaylanmamış kampanya bütün versiyonlarıyla kalıcı olarak silinir:
+Onaylanmamış kampanya bütün versiyonlarıyla kalıcı olarak silinir. `version_id`, önizlemede görülen `version.id` değeridir:
 
 ```sh
-curl -X DELETE http://localhost:8080/api/campaigns/1
+curl -X DELETE "http://localhost:8080/api/campaigns/1?version_id=1"
 ```
 
 Başarılı istek 204 ile boş cevap döner. Hatalar:
 
 | Durum | `code` | Neden |
 |---|---|---|
+| 400 | `bad_request` | `version_id` eksik veya geçersiz |
 | 404 | `not_found` | Kampanya yok veya zaten silinmiş |
+| 409 | `stale_version` | Daha yeni bir versiyon var; hiçbir versiyon silinmez |
 | 409 | `already_approved` | Kampanya onaylanmış; gönderim kaydı ona bağlı olduğu için silinmez |
 
 Silinen kampanyaya aynı anda gelen onay veya düzenleme 404 alır, hiçbir şey yazmaz.

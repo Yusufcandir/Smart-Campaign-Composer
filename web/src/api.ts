@@ -189,10 +189,10 @@ async function post<T extends object>(url: string, body: object, key: keyof T & 
   }
 }
 
-// deleteCampaign silindiyse undefined, silinmediyse nedenini döner.
-export async function deleteCampaign(id: string): Promise<RequestError | undefined> {
+// deleteCampaign version son versiyonsa kampanyayı siler. Silindiyse undefined, silinmediyse nedenini döner.
+export async function deleteCampaign(id: string, version: number): Promise<RequestError | undefined> {
   try {
-    const response = await fetch(`/api/campaigns/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) })
+    const response = await fetch(`/api/campaigns/${id}?version_id=${version}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) })
     if (!response.ok) return await refused(response)
   } catch {
     return unanswered

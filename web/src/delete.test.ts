@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App.vue'
+import type { Campaign } from './api'
 import approved from './testdata/campaign-approved.json?raw'
 import blocked from './testdata/campaign-blocked.json?raw'
 import normal from './testdata/campaign.json?raw'
@@ -11,7 +12,17 @@ enableAutoUnmount(afterEach)
 const reply = (body: string | null, status = 200) => async () => new Response(body, { status })
 const lost = () => Promise.reject(new DOMException('', 'TimeoutError'))
 const missing = reply('{"code":"not_found","message":"Kampanya bulunamadı."}', 404)
+const stale = reply('{"code":"stale_version","message":"Kampanyanın daha yeni bir versiyonu var."}', 409)
 const alreadyApproved = reply('{"code":"already_approved","message":"Onaylanmış kampanya silinemez."}', 409)
+
+// shown ekrandaki, newer başka sekmede kaydedilen versiyondur.
+const shown = (JSON.parse(normal) as Campaign).version.id
+const newer = (() => {
+  const c: Campaign = JSON.parse(normal)
+  c.version.id = shown + 4
+  c.preview!.examples[0].body = 'Yeni Ali'
+  return JSON.stringify(c)
+})()
 
 let ask: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -23,7 +34,7 @@ beforeEach(() => {
 async function open(first = normal, path = '/campaigns/1') {
   history.replaceState(null, '', path)
   const read = vi.fn<() => Promise<Response>>(reply(first))
-  const remove = vi.fn<() => Promise<Response>>(reply(null, 204))
+  const remove = vi.fn<(url: string) => Promise<Response>>(reply(null, 204))
   const write = vi.fn<() => Promise<Response>>(missing) // kayıt ve onay
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/config') return new Response(config)
@@ -32,8 +43,7 @@ async function open(first = normal, path = '/campaigns/1') {
     if (url.endsWith('/status')) return new Promise<Response>(() => {})
     if (init.method === 'POST') return write()
     if (init.method !== 'DELETE') return read()
-    expect(url).toBe('/api/campaigns/1')
-    return remove()
+    return remove(url)
   })
   const page = mount(App, { attachTo: document.body })
   await flushPromises()
@@ -70,7 +80,7 @@ test('silmeden önce sorar, silince brief sayfasına döner', async () => {
   expect(location.pathname).toBe('/campaigns/1')
 
   await p.click('Kampanyayı sil')
-  expect(p.remove).toHaveBeenCalledTimes(1)
+  expect(p.remove).toHaveBeenCalledExactlyOnceWith(`/api/campaigns/1?version_id=${shown}`)
   expect(location.pathname).toBe('/')
   expect(p.page.get('form').isVisible()).toBe(true)
   expect(document.activeElement?.id).toBe('brief')
@@ -120,6 +130,34 @@ test('bu sırada onaylandıysa silinmediği yazar, onaylanan versiyon görünür
   expect(p.page.find('.approved').exists()).toBe(true)
   expect(p.button('Kampanyayı sil')).toBeUndefined()
   expect(document.activeElement?.id).toBe('approved')
+})
+
+test('başka yerde değiştirildiyse silinmez, son versiyon görünür ve ancak yeniden basılınca silinir', async () => {
+  for (const answer of [stale, lost]) { // cevap gelmese de okunan kampanya aynı şeyi gösterir
+    const p = await open()
+    p.remove.mockImplementationOnce(answer)
+    p.read.mockImplementation(reply(newer))
+    await p.click('Kampanyayı sil')
+    expect(p.alert()).toMatch(/değiştirilmiş, silinmedi.*Son versiyon gösteriliyor/)
+    expect(p.page.get('.bubble').text()).toBe('Yeni Ali')
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(p.remove).toHaveBeenCalledTimes(1)
+    await p.click('Kampanyayı sil')
+    expect(p.remove).toHaveBeenLastCalledWith(`/api/campaigns/1?version_id=${shown + 4}`)
+    expect(location.pathname).toBe('/')
+    p.page.unmount()
+  }
+})
+
+test('değiştirilen kampanya okunamazsa silinmediği, artık yoksa silindiği yazar', async () => {
+  const p = await open()
+  p.remove.mockImplementation(stale)
+  p.read.mockImplementation(lost)
+  await p.click('Kampanyayı sil')
+  expect(p.alert()).toMatch(/değiştirilmiş, silinmedi.*sayfayı yenileyin/)
+  p.read.mockImplementation(missing)
+  await p.click('Kampanyayı sil')
+  p.gone()
 })
 
 test('onaylanmış kampanya okunamazsa da silinmediği ve ne yapılacağı yazar', async () => {

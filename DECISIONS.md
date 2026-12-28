@@ -387,21 +387,23 @@ Tek READ COMMITTED transaction:
 
 ### Silme
 
-`DELETE /api/campaigns/{id}` onaylanmamış kampanyayı ve bütün versiyonlarını tek transaction'da siler, 204 döner. Onaylanmış kampanya silinmez, 409 döner: gönderim kaydı ve aynı kişiye ikinci mesajı önleyen `messages` satırları ona bağlıdır.
+`DELETE /api/campaigns/{id}?version_id=5` onaylanmamış kampanyayı ve bütün versiyonlarını tek transaction'da siler, 204 döner. İstek onaydaki gibi görülen versiyonu taşır; son versiyon değilse 409 `stale_version` döner ve hiçbir şey silinmez. **Neden:** Kampanya başka sekmede düzenlendiyse silen kişi görmediği metni de silerdi. Onaylanmış kampanya silinmez, 409 döner: gönderim kaydı ve aynı kişiye ikinci mesajı önleyen `messages` satırları ona bağlıdır.
 
-Silme de kampanya satırını kilitler, önce gelen kazanır:
+Silme de kampanya satırını kilitler, onay ve versiyon denetimi kilitten sonra yapılır. Önce gelen kazanır:
 
 | Önce | Sonra gelen |
 |---|---|
 | Silme | Onay veya düzenleme 404 alır, mesaj veya versiyon yazılmaz |
-| Onay | Silme 409 alır |
-| Düzenleme | Silme yeni yazılan versiyonu da siler |
+| Onay | Silme 409 `already_approved` alır; versiyonu eski olsa da bu söylenir |
+| Düzenleme | Silme 409 `stale_version` alır, iki versiyon da kalır |
 
 `GET` kilit almaz; iki sorgusunun arasında silinen kampanya için 500 değil 404 döner. Kodda hata olsa bile veritabanı, mesajı olan versiyonun ve versiyonu kalan kampanyanın silinmesini reddeder. Şema bu yüzden değişmedi, `ON DELETE CASCADE` yoktur.
 
 **Alternatif:** Satırı silmeyip silindi diye işaretlemek. Geri alınabilirdi, ama kampanya okuyan her sorgu işarete bakmak zorunda kalırdı ve kimsenin istemediği taslaklar birikirdi.
 
-**Bedel:** Geri alınamaz. İstek versiyon taşımaz: kampanya başka sekmede düzenlendiyse görülmeyen versiyonu da silinir.
+Versiyon gövdede değil adrestedir, çünkü `DELETE` isteğinin gövdesini bazı araçlar iletmez.
+
+**Bedel:** Geri alınamaz. Kampanya başka yerde yalnızca yenilendiyse de silmek için son versiyonu görüp yeniden basmak gerekir.
 
 ### Onaydan sonra önizleme
 
@@ -1105,9 +1107,10 @@ Mesaj sayısı düğmenin üstünde yazar, gönderimin geri alınamayacağı yan
 | Silmenin cevabı | Görünen |
 |---|---|
 | Silindi | Brief sayfası |
+| `stale_version` | Son versiyon, kampanyanın değiştiği ve silinmediği. Silme kendiliğinden yeniden gönderilmez, odak düğmeden başlığa geçer |
 | `already_approved` | Onaylanan versiyon, gönderim durumu ve silinmediği |
 | `not_found` | Kampanyanın silinmiş olduğu ve yeni kampanyaya nasıl geçileceği; metin ve düğmeler kalkar |
-| 10 saniye cevap yok | Kampanya yeniden okunur: yoksa brief sayfası, duruyorsa yeniden deneme, okunamazsa sonucun bilinmediği |
+| 10 saniye cevap yok | Kampanya yeniden okunur: yoksa brief sayfası, duruyorsa yeniden deneme, daha yeni versiyonu varsa `stale_version` ile aynı bilgi, okunamazsa sonucun bilinmediği |
 
 Silinmiş kampanyada onay ve kanal kutusu da aynı `not_found` ekranını açar. **Düzenlenen metin** ise ekranda kalır ve kopyalanması önerilir, çünkü başka yerde kaydı yoktur.
 

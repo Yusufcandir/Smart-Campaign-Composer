@@ -9,11 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func deleteCampaign(pool *pgxpool.Pool, id any) *httptest.ResponseRecorder {
+func deleteCampaign(pool *pgxpool.Pool, id, version any) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
 	mux.HandleFunc("DELETE /api/campaigns/{id}", Delete(pool))
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("DELETE", fmt.Sprintf("/api/campaigns/%v", id), nil))
+	mux.ServeHTTP(rec, httptest.NewRequest("DELETE", fmt.Sprintf("/api/campaigns/%v?version_id=%v", id, version), nil))
 	return rec
 }
 
@@ -40,23 +40,45 @@ func wantRows(t *testing.T, pool *pgxpool.Pool, campaigns, versions, messages in
 func TestDeleteRemovesAllVersions(t *testing.T) {
 	pool, d := setup(t)
 	id, version := create(t, pool, d)
-	other, _ := create(t, pool, d)
-	decode[campaignResponse](t, post(pool, id, request(version, newSMS, newEmail)), 201)
+	other, otherVersion := create(t, pool, d)
+	second := decode[campaignResponse](t, post(pool, id, request(version, newSMS, newEmail)), 201).Version.ID
 	wantRows(t, pool, 2, 3, 0)
 
-	wantDeleted(t, deleteCampaign(pool, id))
+	wantDeleted(t, deleteCampaign(pool, id, second))
 	wantRows(t, pool, 1, 1, 0)
 	getCampaign(t, pool, other)
 	wantError(t, get(pool, id), 404, "not_found")
 	for _, missing := range []any{id, 0, "abc", "99999999999999999999"} {
-		wantError(t, deleteCampaign(pool, missing), 404, "not_found")
+		wantError(t, deleteCampaign(pool, missing, second), 404, "not_found")
 	}
+
+	// Eski, başka kampanyaya ait veya olmayan versiyonla silinmez.
+	latest := decode[campaignResponse](t, post(pool, other, request(otherVersion, newSMS, newEmail)), 201).Version.ID
+	for _, wrong := range []int64{otherVersion, second, latest + 1} {
+		wantError(t, deleteCampaign(pool, other, wrong), 409, "stale_version")
+	}
+	wantRows(t, pool, 1, 2, 0)
+}
+
+func TestDeleteNeedsVersion(t *testing.T) {
+	pool, id, version := setupIstanbul(t)
+	for _, bad := range []string{"", "abc", "0", "-1", "1.5", "99999999999999999999", fmt.Sprintf("%d,2", version)} {
+		wantError(t, deleteCampaign(pool, id, bad), 400, "bad_request")
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("DELETE", "/api/campaigns/1", nil)
+	req.SetPathValue("id", fmt.Sprint(id))
+	Delete(pool)(rec, req)
+	wantError(t, rec, 400, "bad_request")
+	wantRows(t, pool, 1, 1, 0)
 }
 
 func TestApprovedCampaignCannotBeDeleted(t *testing.T) {
 	pool, id, version := setupIstanbul(t)
 	decode[approvalResponse](t, approveVersion(pool, id, version), 200)
-	wantError(t, deleteCampaign(pool, id), 409, "already_approved")
+	for _, v := range []int64{version, version + 1} { // eski versiyonla da onaylandığı söylenir
+		wantError(t, deleteCampaign(pool, id, v), 409, "already_approved")
+	}
 	wantRows(t, pool, 1, 1, 5)
 }
 
@@ -65,7 +87,7 @@ func TestFailedDeleteLeavesCampaign(t *testing.T) {
 	pool, id, version := setupIstanbul(t)
 	exec(t, pool, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'dur'; END $$;
 		CREATE TRIGGER refuse BEFORE DELETE ON campaigns FOR EACH ROW EXECUTE FUNCTION refuse();`)
-	wantError(t, deleteCampaign(pool, id), 500, "internal")
+	wantError(t, deleteCampaign(pool, id, version), 500, "internal")
 	wantRows(t, pool, 1, 1, 0)
 	decode[approvalResponse](t, approveVersion(pool, id, version), 200)
 }
@@ -89,7 +111,7 @@ func TestDeleteAndApproveRace(t *testing.T) {
 	t.Run("önce silme", func(t *testing.T) {
 		pool, id, version := setupIstanbul(t)
 		deleted, approved := race(t, pool, id,
-			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id) },
+			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id, version) },
 			func() *httptest.ResponseRecorder { return approveVersion(pool, id, version) })
 		wantDeleted(t, deleted)
 		wantError(t, approved, 404, "not_found")
@@ -99,7 +121,7 @@ func TestDeleteAndApproveRace(t *testing.T) {
 		pool, id, version := setupIstanbul(t)
 		approved, deleted := race(t, pool, id,
 			func() *httptest.ResponseRecorder { return approveVersion(pool, id, version) },
-			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id) })
+			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id, version) })
 		decode[approvalResponse](t, approved, 200)
 		wantError(t, deleted, 409, "already_approved")
 		wantRows(t, pool, 1, 1, 5)
@@ -110,27 +132,27 @@ func TestDeleteAndEditRace(t *testing.T) {
 	t.Run("önce silme", func(t *testing.T) {
 		pool, id, version := setupIstanbul(t)
 		deleted, edited := race(t, pool, id,
-			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id) },
+			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id, version) },
 			func() *httptest.ResponseRecorder { return post(pool, id, request(version, newSMS, newEmail)) })
 		wantDeleted(t, deleted)
 		wantError(t, edited, 404, "not_found")
 		wantRows(t, pool, 0, 0, 0)
 	})
-	// Silme beklerken yazılan versiyon da silinir.
+	// Silen kişi beklerken yazılan versiyonu görmedi, ikisi de kalır.
 	t.Run("önce düzenleme", func(t *testing.T) {
 		pool, id, version := setupIstanbul(t)
 		edited, deleted := race(t, pool, id,
 			func() *httptest.ResponseRecorder { return post(pool, id, request(version, newSMS, newEmail)) },
-			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id) })
+			func() *httptest.ResponseRecorder { return deleteCampaign(pool, id, version) })
 		decode[campaignResponse](t, edited, 201)
-		wantDeleted(t, deleted)
-		wantRows(t, pool, 0, 0, 0)
+		wantError(t, deleted, 409, "stale_version")
+		wantRows(t, pool, 1, 2, 0)
 	})
 }
 
 func TestConcurrentDeletesSucceedOnce(t *testing.T) {
-	pool, id, _ := setupIstanbul(t)
-	remove := func() *httptest.ResponseRecorder { return deleteCampaign(pool, id) }
+	pool, id, version := setupIstanbul(t)
+	remove := func() *httptest.ResponseRecorder { return deleteCampaign(pool, id, version) }
 	first, second := race(t, pool, id, remove, remove)
 	wantDeleted(t, first)
 	wantError(t, second, 404, "not_found")
