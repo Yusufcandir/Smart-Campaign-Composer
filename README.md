@@ -59,7 +59,7 @@ Her Claude çağrısı loga tek satır yazar: hangi çağrı, model, süre, toke
 
 ### Doğruluk ölçümü (eval)
 
-`make eval` gerçek Claude'u 34 hazır brief'le dener ve Türkçe bir rapor yazar. **Ücretlidir** ve `.env` içinde key ister; key yoksa mock'a geçmez, hatayla durur.
+`make eval` gerçek Claude'u 38 hazır brief'le dener ve Türkçe bir rapor yazar. **Ücretlidir** ve `.env` içinde key ister; key yoksa mock'a geçmez, hatayla durur.
 
 ```sh
 make eval
@@ -92,9 +92,9 @@ make eval EVAL_REPEAT=5 EVAL_SEGMENT_EFFORT=medium
 
 `make` olmadan: `docker compose -p campaign-eval -f docker-compose.eval.yml run --rm -e EVAL_REPEAT=5 -e EVAL_SEGMENT_EFFORT=medium eval`
 
-- **Maliyet:** Başlamadan çağrı sayısını ve tahmini maliyeti yazar. Varsayılan model ve ayarlarla her tekrar yaklaşık 58 çağrı ve 0,035 dolardır; tahmin üçüncü denemenin token ortalamalarına dayanır. Sıradaki deneme en pahalı hâliyle sınırı aşabilecekse durur, o ana kadarki sonuç raporda kalır.
+- **Maliyet:** Başlamadan çağrı sayısını ve tahmini maliyeti yazar. Varsayılan model ve ayarlarla her tekrar yaklaşık 65 çağrı ve 0,039 dolardır; tahmin üçüncü denemenin token ortalamalarına dayanır. Sıradaki deneme en pahalı hâliyle sınırı aşabilecekse durur, o ana kadarki sonuç raporda kalır.
 - **Brief'ler ve beklenen sonuçlar** [internal/eval/briefs.json](internal/eval/briefs.json) içindedir. Beklenen kurallar elle yazılmıştır.
-- **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, kitle tutarının ilk çıktıda ve gösterilen metinde geçmesi, teklif tutarının SMS'te veya email'de eksik olması, SMS sınırı ve ikinci denemeler.
+- **Ölçülenler:** Claude'un kuralının seçtiği kişilerle beklenen kişiler (eksik ve fazla sayısı), durması gereken brief'te durma ve türü, gereksiz uyarı, brief'teki oran ve bağlantıların metinlerde olması, brief'te olmayanlar, kitle tutarının ilk çıktıda ve gösterilen metinde geçmesi, teklif tutarının SMS'te veya email'de eksik olması, sepetine ürün ekleyenlere giden metinlerde sepetten söz edilmemesi, "kaçırma" veya "kaçırmayın" yazılması, "seni bekliyor" veya "sizi bekliyor" yazılması, SMS sınırı ve ikinci denemeler.
 - **Ölçülmeyen:** Hitap, üslup ve anlam. Metinler rapora yazılır, onları insan okur.
 
 27 Aralık 2026'da `claude-haiku-5-5` ile brief'lerin tamamı dört kez ölçüldü, her brief 5 kez denendi. İlk üç ölçümde 31 brief vardı ve kitle prompt'u aynıydı. Son ölçümde brief sayısı 34'tür ve kitle prompt'u da yenidir (`f6e548814c97`):

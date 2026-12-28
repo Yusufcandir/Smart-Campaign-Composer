@@ -23,7 +23,7 @@ func TestDefaultsMatchApplication(t *testing.T) {
 		c.Repeat != 1 || c.MaxCost != 0.25 {
 		t.Errorf("%+v, key %q, %v", c, key, err)
 	}
-	if n := len(c.Briefs); n < 28 || n > 35 {
+	if n := len(c.Briefs); n < 28 || n > 40 {
 		t.Errorf("%d brief", n)
 	}
 }

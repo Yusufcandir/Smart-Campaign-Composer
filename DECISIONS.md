@@ -530,7 +530,7 @@ Tek geçerli değişken `{{first_name}}`, yazımı da tam böyledir. Bilinmeyen 
 - **Tekrarda önce her brief bir kez denenir.** Sınıra erken gelinirse listenin sonu hiç denenmemiş kalmaz.
 - **Rapor prompt ve şemanın özetini (hash) yazar.** İki rapor karşılaştırılırken aynı prompt'un ölçülüp ölçülmediği anlaşılır.
 
-**Bedel:** Fiyatlar koda yazılıdır, liste fiyatı değişirse elle güncellenir. Denemeler sırayla yapılır, çok tekrarlı ölçüm uzun sürer. Hitap ve üslup sayılmaz, raporda insan okur. Sınır bir çağrının girdisini en çok 15.000 token kabul eder.
+**Bedel:** Fiyatlar koda yazılıdır, liste fiyatı değişirse elle güncellenir. Denemeler sırayla yapılır, çok tekrarlı ölçüm uzun sürer. Hitap ve üslup sayılmaz, raporda insan okur; tek istisna sepet, "kaçırma" ve "bekliyor" sayılarıdır ([Hitap ve kitle bilgisi](#hitap-ve-kitle-bilgisi)). Sınır bir çağrının girdisini en çok 15.000 token kabul eder.
 
 ### Key ve model seçimi
 
@@ -639,10 +639,18 @@ Hatalı 5 çağrının hepsinde düşünme token'ı 0, doğru 5 çağrıda 139-3
 | "Yalnızca SMS at" | İki metin de üretilir | Üretim kanala göre değişmez |
 | "2000 TL üzeri" | 2000 dahil | Okunur cümle "en az 2.000 TL" yazar |
 | "500 TL ve üzeri siparişlerde ücretsiz kargo" | Kitle koşulu sayılmaz | Teklifin kendi geçerlilik koşuludur, metne yazılır |
+| "Çankaya'da açılan mağazamızı tanıt" | Kitle koşulu sayılmaz, desteklenmeyen istek de değildir | Mağazanın yeridir. "Keçiören'deki müşterilere" ise kitledir ve üretimi durdurur |
 | "Geçen ay", "yılbaşından beri", "30-60 gün önce" | Desteklenmeyen istek | Son N gün değildir; güne çevirmek başka kişileri seçerdi |
 | Kitle yazmıyor | Bütün kullanıcılar, uyarıyla | Pazarlamacı uyarıyı onaydan önce görür |
 
 **Bedel:** Bu ayrımları model yapar, backend denetleyemez.
+
+**Duyurulan şeyin yeri (28 Aralık 2026):** Uygulamada denenen bir brief, sepetine ürün ekleyenlere bir ilçedeki yeni mağazanın açılışını duyurmak istiyordu. Model ilçeyi kitle koşulu sanıp `audience` türüyle bildirdi ve üretim boşuna durdu. Prompt ilçeyi desteklenmeyen kitle isteği sayıyor, yerin neyi anlattığını sormuyordu. Artık mağaza, etkinlik veya teklifin yeri ne `cities`'e ne `unsupported`'a yazılır; müşteriyi anlatan yer için kurallar değişmedi.
+
+- **"Emin değilsen `audience`" kuralı kaldı.** Boşuna duran brief düzeltilebilir, yanlış kişilere giden mesaj geri alınamaz.
+- **Bedel:** Model müşterinin yerini duyurunun yeri sanarsa kitle istenenden geniş olur. Pazarlamacı bunu onaydan önce kitle cümlesinde ve kişi sayısında görebilir.
+- **Eval'e dört brief eklendi:** `magaza-ilcede`, `magaza-ilde` ve `kitle-ve-magaza-ili` durmamalı, `ilce` durmalıdır.
+- **Durum:** Aynı brief yeni prompt'larla uygulamada bir kez denendi. Durmadı, kitlede şehir yoktu, metinde açılış önde ve sepet ayrı bir cümledeydi. Ölçüm henüz yapılmadı.
 
 ### Desteklenmeyen isteğin türü
 
@@ -671,7 +679,8 @@ Kurallar prompt'tadır:
 
 - **Hitap:** Üç metin aynı hitabı kullanır. Brief hitabı açıkça söylüyorsa o, söylemiyor ama samimi veya esprili bir dil istiyorsa "sen", ikisi de yoksa "siz".
 - **Kitle bilgisi kampanyayı anlatmaz.** Ondan kampanyanın yeri veya koşulu çıkarılmaz, kitlenin şehri metne yazılmaz.
-- **Müşteriye davranışı, ne yapmadığı, harcaması veya süresi söylenmez.** Brief müşteriyi geri kazanmak istiyorsa metin onu yeniden görmek istediğimizi söyleyebilir. Kitle sepetine ürün ekleyenlerse sepetten söz edilebilir, ne zaman eklendiği yazılmaz.
+- **Müşteriye davranışı, ne yapmadığı, harcaması veya süresi söylenmez.** Brief müşteriyi geri kazanmak istiyorsa metin onu yeniden görmek istediğimizi söyleyebilir.
+- **Kitle sepetine ürün ekleyenlerse SMS ve email sepetteki ürünlerden söz eder,** ne zaman eklendiği yazılmaz. Koşulun yalnızca `audience` alanında olması yeter. Brief indirim veya kargo teklifi verip kapsam söylemiyorsa teklif sepetteki ürünlerle aynı cümlede söylenir. Brief kapsam söylüyorsa veya başka bir konu duyuruyorsa o yazılır, sepetten ayrı bir cümlede kısaca söz edilir. Teklifi sepetle sınırlayan söz ("yalnızca", "sadece") yazılmaz.
 - **Brief'te olmayan satış kanalı, kapsam veya yönlendirme yazılmaz.** Teklifi kullanmaya çağıran bir cümle yazılabilir.
 - **Metin brief'in konusuna özgüdür,** cümleler kısa ve tamdır. "Duyur", "hatırlat" gibi fiiller modele verilen iştir; metin bunu anlatmaz, teklifi söyler.
 
@@ -690,7 +699,7 @@ Hitap kuralı önce brief "sen" demedikçe hep "siz" idi. Case'in brief'i "samim
 - "Detaylar için bizi takip edin" ve "Sorularınız olursa bize ulaşabilirsiniz" brief'te yoktu.
 - Müşterinin ne zamandır alışveriş yapmadığını ima etme yasağı fazla genişti, geri kazanma metinleri yavan kaldı. Yasak daraltıldı.
 
-**Örnek cümleler:** Model hitap örneklerini kalıp olarak kopyaladığı için bütün hitap ve kitle örnekleri kaldırılmıştı; kaçınılacak kalıplar da alıntılanmadan tarif edilir. Kitle şehri için kısa bir örnek çifti geri geldi. Örnek yokken "Gaziantep'teki kullanıcılara" diyen brief'in 3 denemesinin birinde "Gaziantep'te %15 indirim var" yazıldı; örnek varken aynı brief'in 5 denemesinde şehir hiç geçmemişti. Sayı küçüktür, neden kesin değildir. Yeni çift tam cümle değildir ve bir ürün veya hizmet adı içermez; kopyalansa bile metne yanlış bir konu taşımaz.
+**Örnek cümleler:** Model hitap örneklerini kalıp olarak kopyaladığı için bütün hitap ve kitle örnekleri kaldırılmıştı. Kaçınılacak kalıplar alıntılanmadan tarif edilir; "kaçırma", "kaçırmayın", "seni bekliyor" ve "sizi bekliyor" istisnadır (aşağıda). Kitle şehri için kısa bir örnek çifti geri geldi. Örnek yokken "Gaziantep'teki kullanıcılara" diyen brief'in 3 denemesinin birinde "Gaziantep'te %15 indirim var" yazıldı; örnek varken aynı brief'in 5 denemesinde şehir hiç geçmemişti. Sayı küçüktür, neden kesin değildir. Yeni çift tam cümle değildir ve bir ürün veya hizmet adı içermez; kopyalansa bile metne yanlış bir konu taşımaz.
 
 **Sonuç:** Bu düzeltmelerden önceki ve sonraki prompt aynı ayarla, 31 brief ve 5'er denemeyle ölçüldü (27 Aralık 2026, kitle `high`, metin `medium`):
 
@@ -707,7 +716,7 @@ Düzeltmelerden sonraki raporda kalan kusurlar:
 - 2 metin, sepete ürün ekleyenlere gittiği halde sepetten söz etmiyor (`case` 5, `sehir-haric-sepet` 2).
 - Bazı metinlerde brief'teki fiil duruyor (`sehir-haric-sepet` 4, "hatırlatmak istedik"), bazılarında bozuk cümle var (`ortak-sure` 4, "ürünlerinizi tamamlayabilirsiniz").
 
-Prompt'a daha sonra kitle cümlesi eklendi ([Kitle tutarı](#kitle-tutarı)). Şimdiki prompt'ların [ölçümünde](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) (34 brief, 5'er deneme, 120 metin) kalan kusurlar:
+Prompt'a daha sonra kitle cümlesi eklendi ([Kitle tutarı](#kitle-tutarı)). O prompt'ların [ölçümünde](docs/gercek-claude-denemeleri/20261227-230000-claude-haiku-5-5-high-medium.md) (34 brief, 5'er deneme, 120 metin) kalan kusurlar:
 
 - 6 metinde "kaçırma" veya "kaçırmayın" var (`case` 2 ve 3, `sehir-haric-sepet` 5, `kampanya-bitisi` 2 ve 3, `kampanya-suresi` 1). Hepsi önceki raporda da olan brief'lerdedir; orada sayı 105 metinde 1 idi. Nedeni bilinmiyor.
 - 9 metinde "sizi bekliyor" veya "seni bekliyor" geçiyor.
@@ -716,7 +725,21 @@ Prompt'a daha sonra kitle cümlesi eklendi ([Kitle tutarı](#kitle-tutarı)). Ş
 
 Kitlenin şehri ve brief'te olmayan "başladı" bu ölçümde hiçbir metinde geçmedi.
 
-Parantezdeki sayı raporun deneme numarasıdır. Bunları kod saymaz, metinler okunarak bulundu.
+Parantezdeki sayı raporun deneme numarasıdır. Bunlar metinler okunarak bulundu.
+
+**Sepet izni kural oldu (28 Aralık 2026):** Önceki prompt sepetten söz etmeye yalnızca izin veriyordu. Case'in brief'i uygulamada gerçek Claude ile iki kez denendi; kitle ve oran doğruydu, iki metin de sepetten söz etmedi ve biri "Kaçırma!" yazdı. Son ölçümde aynı brief'in 5 metninin 5'i sepeti anmıştı, yani sonuç üretimden üretime değişiyordu.
+
+- **"Kaçırma" ve "kaçırmayın" yasak örneği olarak yazıldı,** çünkü tarif tek başına yetmedi. **Bedel:** Model bu iki kelimenin yerine başka bir acele ettirme sözü yazabilir.
+- **"Seni bekliyor" ve "sizi bekliyor" da aynı nedenle yazıldı:** "onu beklediğini söyleme" kuralına rağmen son ölçümde 9 metinde geçtiler. **Bedel:** Model bu sözleri kalıp olarak kopyalayabilir; yeni ölçümdeki sayı bunu gösterecek.
+- **Prompt'ta case'in brief'i ve hazır bir cevap yoktur,** yoksa eval ezberi ölçerdi.
+- **Eval üç sayı yazar:** beklenen kitlesi sepetine ürün ekleyenler olan brief'lerde SMS'inde veya email'inde "sepet" geçmeyen metinler ve bütün metinlerde "kaçırma" ile başlayan bir sözün geçtiği metinler. Üçüncüsü "seni bekliyor" veya "sizi bekliyor" geçen metinlerdir, "bekliyoruz" da sayılır. Son raporda üçü 1/20, 6/120 ve 9/120 eder, elle sayılanla aynıdır.
+- **Uygulama bunları denetlemez.** Üslup kusuru yanlış bilgi değildir; geçerli bir metni durdurmaya veya tek yeniden deneme hakkını harcamaya değmez. **Bedel:** Kural tutmazsa metni pazarlamacı düzeltir.
+
+**Kuralın ilk hali fazla kısıtlayıcıydı:** Başka konu duyuran brief'te teklifin sepete bağlanmasını, kapsam söylemeyen brief'te "yalnızca sepette geçerli" denmesini yasaklıyordu. Case'in brief'i uygulamada bir kez denendi ve sepet teklife bağlanmadı: "Sepetinde ürünler var. %30 indirim fırsatı da var." Email'de de aynı kopukluk vardı. Büyük olasılıkla model, yasaklar yüzünden ikisini aynı cümlede söylemekten kaçındı; tek deneme bunu kanıtlamaz. Artık kapsamı söylenmeyen teklif sepetteki ürünlerle aynı cümlede söylenir, yasak yalnızca "yalnızca" ve "sadece" gibi sınırlayan sözleredir.
+
+**Bedel:** "Sepetindeki ürünlerde %30 indirim" gibi bir cümleyi müşteri, teklif yalnızca o ürünlerde geçerli sanabilir. Brief kapsamı söylerse bu belirsizlik kalmaz.
+
+Bu hali case'in brief'iyle uygulamada bir kez denendi, indirim ve sepet aynı cümledeydi. Ölçüm henüz yapılmadı. Eval cümlelerin bağlı olup olmadığını saymaz, metinler okunur.
 
 **Bedel:** Backend bunlardan yalnızca kitlenin harcama tutarını denetler ([Kitle tutarı](#kitle-tutarı)), kalanını insan onayı yakalar. "Samimi" ve "esprili" isteğini model yorumlar; sıcak veya eğlenceli gibi başka tonlarda hangi hitabı seçeceği kesin değildir.
 
@@ -791,7 +814,7 @@ Metin doğrulanınca, `content` olayından önce, kampanya ve ilk versiyonu tek 
 
 ### Mock LLM
 
-Beş hazır brief'i büyük-küçük harf ve boşluk farkına bakmadan tanır. Tanımadığı brief'te hata verir ve örnekleri liste olarak döner. Biri ilk denemede bilerek uydurma bir oran üretir; yeniden deneme key olmadan görülebilir.
+Beş hazır brief'i büyük-küçük harf ve boşluk farkına bakmadan tanır. Tanımadığı brief'te hata verir ve örnekleri liste olarak döner. Biri ilk denemede bilerek uydurma bir oran üretir; yeniden deneme key olmadan görülebilir. Hazır metinler prompt'un kurallarına uyar. Bir test "kaçırma" ve "bekliyor" geçmediğini, brief "samimi" veya "esprili" demiyorsa "sen" hitabı kalmadığını ve ilk denemenin yalnızca oranda ayrıldığını denetler.
 
 **Alternatif:** Kelimelerden kural çıkaran küçük bir ayrıştırıcı. Daha çok brief'i karşılardı, ama yanlış anladığı brief'i doğruymuş gibi gösterirdi.
 

@@ -68,6 +68,7 @@ func (r *report) markdown() string {
 
 	var run, stop, promised, all []attempt // promised: brief'inde oran veya bağlantı olup metni üretilenler
 	var spend, offer []attempt             // spend: kitle tutarı metinde aranan brief'ler, offer: teklifinde tutar olanlar
+	var cart []attempt                     // kitlesi sepetine ürün ekleyenler olan brief'ler
 	needless, warned := 0, 0
 	for _, b := range r.Briefs {
 		as := r.attempts[b.ID]
@@ -86,6 +87,9 @@ func (r *report) markdown() string {
 		}
 		if b.OfferTL != 0 {
 			offer = append(offer, as...)
+		}
+		if b.aimsAtCart() {
+			cart = append(cart, as...)
 		}
 		if len(facts(b.Brief)) > 0 {
 			for _, a := range as {
@@ -145,6 +149,9 @@ func (r *report) markdown() string {
 	p("| Kitle tutarı yazıldı, ilk çıktıda | %d/%d |", count(spend, func(a attempt) bool { return len(a.firstSpend) > 0 }), count(spend, func(a attempt) bool { return a.firstRead }))
 	p("| Kitle tutarı yazıldı, gösterilen metinde | %d/%d |", count(spend, func(a attempt) bool { return len(a.shownSpend) > 0 }), count(spend, shown))
 	p("| Teklif tutarı SMS'te veya email'de eksik | %d/%d |", count(offer, func(a attempt) bool { return len(a.missingOffer) > 0 }), count(offer, shown))
+	p("| Kitle sepetine ürün ekleyenler, SMS'te veya email'de sepet geçmiyor | %d/%d |", count(cart, func(a attempt) bool { return len(a.missingCart) > 0 }), count(cart, shown))
+	p("| \"Kaçırma\" veya \"kaçırmayın\" yazıldı | %d/%d |", count(all, func(a attempt) bool { return a.hurries }), texts)
+	p("| \"Seni bekliyor\" veya \"sizi bekliyor\" yazıldı | %d/%d |", count(all, func(a attempt) bool { return a.waits }), texts)
 	p("| SMS sınırı aşıldı, ilk çıktılar dahil | %d |", count(all, func(a attempt) bool { return a.draftsOverLimit > 0 }))
 	p("| SMS sınırı aşıldı, gösterilen metinde | %d |", count(all, func(a attempt) bool { return a.shownOverLimit > 0 }))
 	p("| İkinci deneme, kitle | %d |", count(all, func(a attempt) bool { return a.segmentCalls > 1 }))
@@ -222,6 +229,15 @@ func (r *report) markdown() string {
 			}
 			if len(a.missingOffer) > 0 {
 				p("- Teklif tutarı eksik: %s", strings.Join(a.missingOffer, ", "))
+			}
+			if len(a.missingCart) > 0 {
+				p("- Sepet geçmiyor: %s", strings.Join(a.missingCart, ", "))
+			}
+			if a.hurries {
+				p("- \"Kaçırma\" geçiyor")
+			}
+			if a.waits {
+				p("- \"Bekliyor\" geçiyor")
 			}
 			if a.draftsOverLimit > 0 {
 				p("- SMS sınırını aşan çıktı: %d", a.draftsOverLimit)

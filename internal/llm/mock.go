@@ -42,10 +42,9 @@ var examples = []example{
 			"cart": {"added": true, "days": 30}, "purchase": {"made": false, "days": 30},
 			"total_spend": null}, "unsupported": []}`,
 		content: content{
-			SMS:          "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Sana özel %30 indirimi kaçırma.",
+			SMS:          "Merhaba {{first_name}}, sepetindeki ürünleri %30 indirimle alabilirsin!",
 			EmailSubject: "Sepetindeki ürünlerde %30 indirim",
-			EmailBody: "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. " +
-				"Alışverişini tamamlaman için sana özel %30 indirim hazırladık.\n\nGörüşmek üzere!",
+			EmailBody:    "Merhaba {{first_name}},\n\nSepetindeki ürünleri %30 indirimle alabilirsin.\n\nGörüşmek üzere!",
 		},
 	},
 	{
@@ -54,10 +53,10 @@ var examples = []example{
 			"cart": null, "purchase": null, "total_spend": {"min_tl": 2000, "max_tl": null}},
 			"unsupported": []}`,
 		content: content{
-			SMS:          "Merhaba {{first_name}}, bizi tercih ettiğin için teşekkür ederiz. İyi ki varsın!",
+			SMS:          "Merhaba {{first_name}}, bizimle olduğunuz için teşekkür ederiz. İyi ki varsınız!",
 			EmailSubject: "Teşekkür ederiz",
-			EmailBody: "Merhaba {{first_name}},\n\nBugüne kadar bizi tercih ettiğin için teşekkür ederiz. " +
-				"Seni aramızda görmek çok güzel.\n\nSevgiler",
+			EmailBody: "Merhaba {{first_name}},\n\nBizimle olduğunuz için teşekkür ederiz. " +
+				"Sizi aramızda görmek çok güzel.\n\nSevgiler",
 		},
 	},
 	{
@@ -65,10 +64,10 @@ var examples = []example{
 		segment: `{"segment": {"cities": null, "cart": null, "purchase": null, "total_spend": null},
 			"unsupported": []}`,
 		content: content{
-			SMS:          "Merhaba {{first_name}}, yeni sezon ürünlerimiz geldi! Keşfetmek için seni bekliyoruz.",
+			SMS:          "Merhaba {{first_name}}, yeni sezon ürünlerimiz geldi! Dilediğiniz zaman göz atabilirsiniz.",
 			EmailSubject: "Yeni sezon ürünlerimiz geldi",
 			EmailBody: "Merhaba {{first_name}},\n\nYeni sezon ürünlerimiz geldi. " +
-				"Sana uygun olanları keşfetmen için seni bekliyoruz.\n\nSevgiler",
+				"Dilediğiniz zaman göz atabilirsiniz.\n\nSevgiler",
 		},
 	},
 	{
@@ -82,14 +81,14 @@ var examples = []example{
 		segment: `{"segment": {"cities": null, "cart": null, "purchase": {"made": false, "days": 60},
 			"total_spend": null}, "unsupported": []}`,
 		first: &content{
-			SMS:          "Merhaba {{first_name}}, seni özledik! Geri dön, %50 indirim senin olsun.",
-			EmailSubject: "Seni özledik: %50 indirim",
-			EmailBody:    "Merhaba {{first_name}},\n\nBir süredir görüşemedik. Dönüşüne özel %50 indirim hazırladık.",
+			SMS:          "Merhaba {{first_name}}, sizi yeniden görmek isteriz! %50 indirimle alışveriş yapabilirsiniz.",
+			EmailSubject: "Sizi %50 indirimle yeniden görmek isteriz",
+			EmailBody:    "Merhaba {{first_name}},\n\nSizi yeniden görmek isteriz. %50 indirimle alışveriş yapabilirsiniz.\n\nSevgiler",
 		},
 		content: content{
-			SMS:          "Merhaba {{first_name}}, seni özledik! Geri dön, %20 indirim senin olsun.",
-			EmailSubject: "Seni özledik: %20 indirim",
-			EmailBody:    "Merhaba {{first_name}},\n\nBir süredir görüşemedik. Dönüşüne özel %20 indirim hazırladık.",
+			SMS:          "Merhaba {{first_name}}, sizi yeniden görmek isteriz! %20 indirimle alışveriş yapabilirsiniz.",
+			EmailSubject: "Sizi %20 indirimle yeniden görmek isteriz",
+			EmailBody:    "Merhaba {{first_name}},\n\nSizi yeniden görmek isteriz. %20 indirimle alışveriş yapabilirsiniz.\n\nSevgiler",
 		},
 	},
 }

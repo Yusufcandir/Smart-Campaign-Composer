@@ -243,6 +243,34 @@ func TestSpendAmountsAreCounted(t *testing.T) {
 		"- Teklif tutarı eksik: SMS'te 500 TL\n")
 }
 
+// Sepet yalnızca kitlesi sepetine ürün ekleyenler olan brief'lerde aranır. Hiçbiri yeniden deneme başlatmaz.
+func TestCartHurryAndWaitingAreCounted(t *testing.T) {
+	cart := func(added bool) string {
+		return fmt.Sprintf(`{"unsupported": [], "segment": {"cities": null, "cart": {"added": %t, "days": 30}, "purchase": null, "total_spend": null}}`, added)
+	}
+	everyone := `{"unsupported": [], "segment": {"cities": null, ` + none + `}}`
+	script, briefs := map[string]answers{}, []Brief{}
+	for _, tt := range []struct{ id, rule, segment, sms, body string }{
+		{"buyuk-harf", `{"cart": {"added": true, "days": 30}}`, cart(true), "SEPETİNDEKİ ürünler SENİ BEKLİYOR", "Sepetiniz duruyor"},
+		{"sms-eksik", `{"cart": {"added": true, "days": 30}}`, cart(true), "Fırsatı KAÇIRMAYIN", "Sepetindeki ürünler"},
+		{"email-eksik", `{"cart": {"added": true, "days": 30}}`, cart(true), "Sepetindeki ürünler", "İndirim var"},
+		{"ikisi-eksik", `{"cart": {"added": true, "days": 30}}`, cart(true), "İndirim var", "Sakın kaçırma!"},
+		{"eklemeyenler", `{"cart": {"added": false, "days": 30}}`, cart(false), "İndirim var", "Yeni ürünlerimizle sizi bekliyoruz"},
+		{"kitle-yok", `{}`, everyone, "Bekliyoruz", "Kaçırmayın"},
+	} {
+		briefs = append(briefs, brief(t, fmt.Sprintf(`{"id": %q, "brief": %q, "rule": %s}`, tt.id, tt.id, tt.rule)))
+		script[tt.id] = answers{[]string{tt.segment}, []string{texts(tt.sms, tt.body)}}
+	}
+	report, _, err := run(t, seeded(t), claude(t, script), config(t, briefs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, report, "| Doğru kitle | 6/6 |", "| Metin üretildi | 6/6 |", "| İkinci deneme, metin | 0 |",
+		"SMS'te veya email'de sepet geçmiyor | 3/4 |", "| \"Kaçırma\" veya \"kaçırmayın\" yazıldı | 3/6 |",
+		"| \"Seni bekliyor\" veya \"sizi bekliyor\" yazıldı | 2/6 |", "- \"Bekliyor\" geçiyor\n",
+		"- Sepet geçmiyor: SMS'te\n", "- Sepet geçmiyor: email'de\n", "- Sepet geçmiyor: SMS'te, email'de\n- \"Kaçırma\" geçiyor\n")
+}
+
 // Sınır, sıradaki deneme en pahalı hâliyle sığmıyorsa durdurur; harcama sınırı hiç geçmez.
 func TestCostLimitStopsAndKeepsResults(t *testing.T) {
 	stop := func(id string) Brief { return brief(t, `{"id": "`+id+`", "brief": "`+id+`", "stop": ["audience"]}`) }

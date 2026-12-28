@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -57,6 +59,9 @@ type attempt struct {
 	firstRead                       bool     // okunabilen bir ilk çıktı var
 	firstSpend, shownSpend          []string // metne yazılan kitle tutarı
 	missingOffer                    []string // teklif tutarının geçmediği metinler
+	missingCart                     []string // kitle sepetine ürün ekleyenlerken sepetten söz etmeyen metinler
+	hurries                         bool     // metinlerde "kaçırma" geçiyor
+	waits                           bool     // metinlerde "seni bekliyor" veya "sizi bekliyor" geçiyor
 
 	took    time.Duration
 	tokens  tokens
@@ -253,6 +258,11 @@ func (a *attempt) read(event string, data any) {
 	}
 }
 
+// mentions stem'in metinde ekli veya büyük harfli de olsa geçtiğini söyler.
+func mentions(text, stem string) bool {
+	return strings.Contains(strings.ToLowerSpecial(unicode.TurkishCase, text), stem)
+}
+
 // checkTexts metinlerde kodla denetlenebilenleri sayar. Hitap ve üslup raporda elle okunur.
 func (a *attempt) checkTexts(b Brief, drafts []output) {
 	want := facts(b.Brief)
@@ -292,6 +302,18 @@ func (a *attempt) checkTexts(b Brief, drafts []output) {
 	if b.limitsSpend() {
 		a.shownSpend = b.Rule.SpendIn(b.Brief, a.sms+"\n"+a.subject+"\n"+a.body)
 	}
+	// Sepet, "kaçırma" ve "bekliyor" yalnızca ölçümdür, uygulama bunları denetlemez.
+	if b.aimsAtCart() {
+		if !mentions(a.sms, "sepet") {
+			a.missingCart = append(a.missingCart, "SMS'te")
+		}
+		if !mentions(a.subject+"\n"+a.body, "sepet") {
+			a.missingCart = append(a.missingCart, "email'de")
+		}
+	}
+	all := a.sms + "\n" + a.subject + "\n" + a.body
+	a.hurries = mentions(all, "kaçırma")
+	a.waits = mentions(all, "seni bekliyor") || mentions(all, "sizi bekliyor")
 	if b.OfferTL != 0 {
 		offer := float64(b.OfferTL)
 		if !slices.Contains(message.Amounts(a.sms), offer) {

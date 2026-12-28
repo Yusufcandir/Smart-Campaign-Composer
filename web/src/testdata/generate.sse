@@ -14,70 +14,91 @@ event: text
 data: {"field":"sms","text":"name}}, "}
 
 event: text
-data: {"field":"sms","text":"seni özl"}
+data: {"field":"sms","text":"sizi yen"}
 
 event: text
-data: {"field":"sms","text":"edik! Ge"}
+data: {"field":"sms","text":"iden gör"}
 
 event: text
-data: {"field":"sms","text":"ri dön, "}
+data: {"field":"sms","text":"mek iste"}
 
 event: text
-data: {"field":"sms","text":"%50 indi"}
+data: {"field":"sms","text":"riz! %50"}
 
 event: text
-data: {"field":"sms","text":"rim seni"}
+data: {"field":"sms","text":" indirim"}
 
 event: text
-data: {"field":"sms","text":"n olsun."}
+data: {"field":"sms","text":"le alışv"}
 
 event: text
-data: {"field":"email_subject","text":"Seni "}
+data: {"field":"sms","text":"eriş yap"}
 
 event: text
-data: {"field":"email_subject","text":"özledik:"}
+data: {"field":"sms","text":"abilirsi"}
 
 event: text
-data: {"field":"email_subject","text":" %50 ind"}
+data: {"field":"sms","text":"niz."}
 
 event: text
-data: {"field":"email_subject","text":"irim"}
+data: {"field":"email_subject","text":"S"}
 
 event: text
-data: {"field":"email_body","text":"Merh"}
+data: {"field":"email_subject","text":"izi %50 "}
 
 event: text
-data: {"field":"email_body","text":"aba {{fi"}
+data: {"field":"email_subject","text":"indiriml"}
 
 event: text
-data: {"field":"email_body","text":"rst_name"}
+data: {"field":"email_subject","text":"e yenide"}
 
 event: text
-data: {"field":"email_body","text":"}},\n\nB"}
+data: {"field":"email_subject","text":"n görmek"}
 
 event: text
-data: {"field":"email_body","text":"ir süred"}
+data: {"field":"email_subject","text":" isteriz"}
 
 event: text
-data: {"field":"email_body","text":"ir görüş"}
+data: {"field":"email_body","text":"Merhaba "}
 
 event: text
-data: {"field":"email_body","text":"emedik. "}
+data: {"field":"email_body","text":"{{first_"}
 
 event: text
-data: {"field":"email_body","text":"Dönüşüne"}
+data: {"field":"email_body","text":"name}},"}
 
 event: text
-data: {"field":"email_body","text":" özel %5"}
+data: {"field":"email_body","text":"\n\nSizi "}
 
 event: text
-data: {"field":"email_body","text":"0 indiri"}
+data: {"field":"email_body","text":"yeniden "}
 
 event: text
-data: {"field":"email_body","text":"m hazırl"}
+data: {"field":"email_body","text":"görmek i"}
 
 event: text
-data: {"field":"email_body","text":"adık."}
+data: {"field":"email_body","text":"steriz. "}
+
+event: text
+data: {"field":"email_body","text":"%50 indi"}
+
+event: text
+data: {"field":"email_body","text":"rimle al"}
+
+event: text
+data: {"field":"email_body","text":"ışveriş "}
+
+event: text
+data: {"field":"email_body","text":"yapabili"}
+
+event: text
+data: {"field":"email_body","text":"rsiniz."}
+
+event: text
+data: {"field":"email_body","text":"\n\nSevgi"}
+
+event: text
+data: {"field":"email_body","text":"ler"}
 
 event: reset
 data: {"reason":"Çıktı kurallara uymadı, yeniden yazılıyor: Brief'te olmayan oran: %50","problem":"Brief'te olmayan oran: %50","note":"İlk metinde sorun vardı. Brief'te olmayan oran: %50."}
@@ -92,71 +113,92 @@ event: text
 data: {"field":"sms","text":"name}}, "}
 
 event: text
-data: {"field":"sms","text":"seni özl"}
+data: {"field":"sms","text":"sizi yen"}
 
 event: text
-data: {"field":"sms","text":"edik! Ge"}
+data: {"field":"sms","text":"iden gör"}
 
 event: text
-data: {"field":"sms","text":"ri dön, "}
+data: {"field":"sms","text":"mek iste"}
 
 event: text
-data: {"field":"sms","text":"%20 indi"}
+data: {"field":"sms","text":"riz! %20"}
 
 event: text
-data: {"field":"sms","text":"rim seni"}
+data: {"field":"sms","text":" indirim"}
 
 event: text
-data: {"field":"sms","text":"n olsun."}
+data: {"field":"sms","text":"le alışv"}
 
 event: text
-data: {"field":"email_subject","text":"Seni "}
+data: {"field":"sms","text":"eriş yap"}
 
 event: text
-data: {"field":"email_subject","text":"özledik:"}
+data: {"field":"sms","text":"abilirsi"}
 
 event: text
-data: {"field":"email_subject","text":" %20 ind"}
+data: {"field":"sms","text":"niz."}
 
 event: text
-data: {"field":"email_subject","text":"irim"}
+data: {"field":"email_subject","text":"S"}
 
 event: text
-data: {"field":"email_body","text":"Merh"}
+data: {"field":"email_subject","text":"izi %20 "}
 
 event: text
-data: {"field":"email_body","text":"aba {{fi"}
+data: {"field":"email_subject","text":"indiriml"}
 
 event: text
-data: {"field":"email_body","text":"rst_name"}
+data: {"field":"email_subject","text":"e yenide"}
 
 event: text
-data: {"field":"email_body","text":"}},\n\nB"}
+data: {"field":"email_subject","text":"n görmek"}
 
 event: text
-data: {"field":"email_body","text":"ir süred"}
+data: {"field":"email_subject","text":" isteriz"}
 
 event: text
-data: {"field":"email_body","text":"ir görüş"}
+data: {"field":"email_body","text":"Merhaba "}
 
 event: text
-data: {"field":"email_body","text":"emedik. "}
+data: {"field":"email_body","text":"{{first_"}
 
 event: text
-data: {"field":"email_body","text":"Dönüşüne"}
+data: {"field":"email_body","text":"name}},"}
 
 event: text
-data: {"field":"email_body","text":" özel %2"}
+data: {"field":"email_body","text":"\n\nSizi "}
 
 event: text
-data: {"field":"email_body","text":"0 indiri"}
+data: {"field":"email_body","text":"yeniden "}
 
 event: text
-data: {"field":"email_body","text":"m hazırl"}
+data: {"field":"email_body","text":"görmek i"}
 
 event: text
-data: {"field":"email_body","text":"adık."}
+data: {"field":"email_body","text":"steriz. "}
+
+event: text
+data: {"field":"email_body","text":"%20 indi"}
+
+event: text
+data: {"field":"email_body","text":"rimle al"}
+
+event: text
+data: {"field":"email_body","text":"ışveriş "}
+
+event: text
+data: {"field":"email_body","text":"yapabili"}
+
+event: text
+data: {"field":"email_body","text":"rsiniz."}
+
+event: text
+data: {"field":"email_body","text":"\n\nSevgi"}
+
+event: text
+data: {"field":"email_body","text":"ler"}
 
 event: content
-data: {"campaign_id":7,"version_id":42,"sms":"Merhaba {{first_name}}, seni özledik! Geri dön, %20 indirim senin olsun.","email_subject":"Seni özledik: %20 indirim","email_body":"Merhaba {{first_name}},\n\nBir süredir görüşemedik. Dönüşüne özel %20 indirim hazırladık.","warnings":[]}
+data: {"campaign_id":7,"version_id":42,"sms":"Merhaba {{first_name}}, sizi yeniden görmek isteriz! %20 indirimle alışveriş yapabilirsiniz.","email_subject":"Sizi %20 indirimle yeniden görmek isteriz","email_body":"Merhaba {{first_name}},\n\nSizi yeniden görmek isteriz. %20 indirimle alışveriş yapabilirsiniz.\n\nSevgiler","warnings":[]}
 

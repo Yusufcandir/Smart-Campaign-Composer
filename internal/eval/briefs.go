@@ -34,6 +34,9 @@ func (b Brief) limitsSpend() bool {
 	return b.Rule != nil && b.Rule.SpendIn(b.Brief, b.Rule.Describe()) != nil
 }
 
+// aimsAtCart beklenen kitlenin sepetine ürün ekleyenler olduğunu söyler; metin sepetten söz etmelidir.
+func (b Brief) aimsAtCart() bool { return b.Rule != nil && b.Rule.Cart != nil && b.Rule.Cart.Added }
+
 // Briefs listeyi okur. Bozuk bir beklenti ücretli çağrılardan önce hata verir.
 func Briefs() ([]Brief, error) {
 	dec := json.NewDecoder(bytes.NewReader(briefsJSON))

@@ -34,7 +34,7 @@ test('akış nereden bölünürse bölünsün aynı okunur', async () => {
   for (const field of ['sms', 'email_subject', 'email_body']) {
     expect(second.map((e) => (e.name === 'text' && e.data.field === field ? e.data.text : '')).join('')).toBe(last[field])
   }
-  expect(last.sms).toBe('Merhaba {{first_name}}, seni özledik! Geri dön, %20 indirim senin olsun.')
+  expect(last.sms).toBe('Merhaba {{first_name}}, sizi yeniden görmek isteriz! %20 indirimle alışveriş yapabilirsiniz.')
 
   for (let i = 1; i < bytes.length; i++) {
     answer([bytes.subarray(0, i), bytes.subarray(i)])

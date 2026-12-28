@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,41 @@ func TestExamplesMarkUnsupported(t *testing.T) {
 	for _, e := range Examples() {
 		if want := strings.HasPrefix(e.Brief, "Ege bölgesi"); e.Unsupported != want {
 			t.Errorf("%s: unsupported = %v", e.Brief, e.Unsupported)
+		}
+	}
+}
+
+// informal "sen" hitabının zamirlerini ve "-sin", "-ğin" eklerini bulur. "sepetini" gibi "siz"
+// hitabından tek başına ayrılamayan ekleri bulmaz.
+var informal = regexp.MustCompile(`(^|[^\p{L}])(sen|seni|sana|senin|sende|senden|seninle|\p{L}+[sğ][ıiuü]n)($|[^\p{L}])`)
+
+// Key olmadan deneyen kişi, prompt'un yasakladığı sözleri hazır metinlerde de görmemelidir.
+func TestMockTextsFollowPrompt(t *testing.T) {
+	for _, e := range examples {
+		if e.content == (content{}) { // kitle adımında durur, metni yoktur
+			continue
+		}
+		brief := normalize(e.brief)
+		friendly := strings.Contains(brief, "samimi") || strings.Contains(brief, "esprili")
+		texts := []content{e.content}
+		if e.first != nil {
+			texts = append(texts, *e.first)
+			// İlk denemenin tek kusuru oranıdır.
+			if fixed := strings.NewReplacer("%50", "%20"); fixed.Replace(e.first.SMS) != e.content.SMS ||
+				fixed.Replace(e.first.EmailSubject) != e.content.EmailSubject || fixed.Replace(e.first.EmailBody) != e.content.EmailBody {
+				t.Errorf("ilk deneme yalnızca oranda ayrılmalı: %+v", *e.first)
+			}
+		}
+		for _, c := range texts {
+			all := normalize(c.SMS + " " + c.EmailSubject + " " + c.EmailBody)
+			for _, banned := range []string{"kaçırma", "bekliyor"} { // "bekliyoruz" da yakalanır
+				if strings.Contains(all, banned) {
+					t.Errorf("%q geçiyor: %s", banned, all)
+				}
+			}
+			if found := informal.FindString(all); (found != "") != friendly {
+				t.Errorf("samimi = %v, bulunan \"sen\" hitabı = %q: %s", friendly, found, all)
+			}
 		}
 	}
 }
